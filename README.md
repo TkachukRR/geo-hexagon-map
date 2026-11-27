@@ -1,5 +1,7 @@
 # Geo Hexagon Map
 
+![Preview](docs/preview.png)
+
 An Angular 18 app that renders GeoJSON regions as an interactive H3 hexagon grid on a Leaflet map. Hexagon size follows the zoom level, and you can filter regions by color.
 
 **Live demo:** https://geo-hexagon-map.netlify.app/
