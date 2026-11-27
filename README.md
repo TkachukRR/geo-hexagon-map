@@ -1,39 +1,44 @@
 # Geo Hexagon Map
 
-Angular 18 application that visualizes geographic GeoJSON data as an interactive H3 hexagonal grid on a Leaflet map.
+An Angular 18 app that renders GeoJSON regions as an interactive H3 hexagon grid on a Leaflet map. Hexagon size follows the zoom level, and you can filter regions by color.
+
+**Live demo:** https://geo-hexagon-map.netlify.app/
 
 ## Features
 
-- **Coordinate conversion** — source data in EPSG:3857 is converted to EPSG:4326 via [proj4js](https://proj4js.org)
-- **Dynamic H3 resolution** — hexagon size adjusts automatically based on zoom level (H3 resolution 2–6)
-- **Hexagon coloring** — each hexagon inherits `COLOR_HEX` from the corresponding GeoJSON feature
-- **Viewport culling** — only hexagons within the visible map bounds are rendered
-- **Layer filter** — toggle individual regions on/off by color with All / None controls
-- **Hover tooltip** — shows region ID, H3 index, resolution and color on hover
-- **Hexagon counter** — live `visible / total` count updates on pan, zoom and filter change
-- **Performance** — Canvas renderer (`L.canvas`), `LayerGroup` for batch DOM updates, debounced pan events via RxJS
+- **Coordinate conversion.** Source data in EPSG:3857 is converted to EPSG:4326 with [proj4js](https://proj4js.org).
+- **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6).
+- **Per-resolution cache.** Hexagons for each resolution are computed once and reused.
+- **Hexagon coloring.** Each hexagon takes the `COLOR_HEX` of its GeoJSON feature.
+- **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
+- **Layer filter.** Turn regions on or off by color, with All / None controls.
+- **Hover tooltip.** Shows the region ID, H3 index, resolution and color.
+- **Hexagon counter.** A live `visible / total` count that updates on pan, zoom and filter changes.
+- **Rendering performance.** Uses the Canvas renderer (`L.canvas`), a `LayerGroup` for batch updates, and RxJS-debounced pan events.
 
-## Tech Stack
+## Tech stack
 
-| Library | Purpose |
-|---|---|
-| [Angular 18](https://angular.dev) | Framework, standalone components |
-| [Leaflet](https://leafletjs.com) | Interactive map rendering |
-| [H3-js](https://h3geo.org) | Hexagonal hierarchical grid |
-| [geojson2h3](https://github.com/uber/geojson2h3) | GeoJSON polygon → H3 index conversion |
-| [proj4js](https://proj4js.org) | Coordinate system transformation (EPSG:3857 → EPSG:4326) |
+| Library | Version | Purpose |
+|---|---|---|
+| [Angular](https://angular.dev) | 18.2 | Framework, standalone components |
+| [TypeScript](https://www.typescriptlang.org) | 5.5 | Language |
+| [RxJS](https://rxjs.dev) | 7.8 | Debounced map events |
+| [Leaflet](https://leafletjs.com) | 1.9 | Interactive map rendering |
+| [h3-js](https://h3geo.org) | 4.1 | Hexagonal hierarchical grid |
+| [geojson2h3](https://github.com/uber/geojson2h3) | 1.2 | GeoJSON polygon to H3 index conversion |
+| [proj4](https://proj4js.org) | 2.12 | Coordinate transformation (EPSG:3857 to EPSG:4326) |
 
-## Getting Started
+## Getting started
 
 ```bash
 npm install
-ng serve
+npm start        # ng serve, then open http://localhost:4200/
+npm run build    # production build
+npm test         # unit tests (Karma + Jasmine)
 ```
-
-Navigate to `http://localhost:4200/`
 
 ## Data
 
-GeoJSON `FeatureCollection` with `MultiPolygon` geometries in EPSG:3857 projection. Each feature includes a `COLOR_HEX` property used for hexagon fill color.
+The data is a GeoJSON `FeatureCollection` of `MultiPolygon` geometries in the EPSG:3857 projection. Each feature has a `COLOR_HEX` property, which sets the hexagon fill color.
 
 Source: [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test)
