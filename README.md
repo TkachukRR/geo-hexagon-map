@@ -58,3 +58,7 @@ src/app/
 The data is a GeoJSON `FeatureCollection` of `MultiPolygon` geometries in the EPSG:3857 projection. Each feature has a `COLOR_HEX` property, which sets the hexagon fill color.
 
 Source: [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test)
+
+## License
+
+[MIT](LICENSE)
