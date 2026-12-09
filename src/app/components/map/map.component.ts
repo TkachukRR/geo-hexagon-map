@@ -15,6 +15,10 @@ import { ColorFilterComponent } from '../color-filter/color-filter.component';
 import { HexagonModel } from '../../models/hexagon.model';
 import { RegionModel } from '../../models/region.model';
 import { countByColor, filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
+import { formatMapUrlState, parseMapUrlState } from '../../utils/map-url-state';
+
+const DEFAULT_CENTER: [number, number] = [22.5, 41.0];
+const DEFAULT_ZOOM = 6;
 
 @Component({
   selector: 'app-map',
@@ -53,6 +57,10 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly countsInView = signal<ReadonlyMap<string, number>>(new Map());
 
   private readonly hexagonService = inject(HexagonService);
+  /** The view from the address bar, so a shared link opens the same map. */
+  private readonly urlState = parseMapUrlState(location.search);
+  /** Colors that start switched off, from the address bar. */
+  readonly initiallyHidden: ReadonlySet<string> = this.urlState.hidden;
 
   ngOnInit(): void {
     this.initMap();
@@ -66,7 +74,9 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   private initMap(): void {
-    this.map = L.map('map').setView([22.5, 41.0], 6);
+    const zoom = this.urlState.zoom ?? DEFAULT_ZOOM;
+    this.map = L.map('map').setView(this.urlState.center ?? DEFAULT_CENTER, zoom);
+    this.resolution = resolutionForZoom(zoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution:
@@ -91,6 +101,7 @@ export class MapComponent implements OnInit, OnDestroy {
     });
 
     this.map.on('moveend', () => {
+      this.writeUrlState();
       if (this.isZooming) {
         this.isZooming = false;
         return;
@@ -116,7 +127,8 @@ export class MapComponent implements OnInit, OnDestroy {
     this.loadedRegions.update(count => count + 1);
     if (!this.colors().includes(region.color)) {
       this.colors.update(colors => [...colors, region.color]);
-      this.activeColors.add(region.color);
+      if (!this.initiallyHidden.has(region.color.toUpperCase()))
+        this.activeColors.add(region.color);
     }
     if (resolution !== this.resolution) return;
     this.hexagons = [...this.hexagons, ...hexagons];
@@ -126,6 +138,19 @@ export class MapComponent implements OnInit, OnDestroy {
   onActiveColorsChange(activeColors: Set<string>): void {
     this.activeColors = activeColors;
     this.renderHexagons();
+    this.writeUrlState();
+  }
+
+  /** Keeps zoom, center and the switched-off colors in the address bar, without a history entry. */
+  private writeUrlState(): void {
+    const { lat, lng } = this.map.getCenter();
+    const hidden = this.colors().filter(color => !this.activeColors.has(color));
+    // Colors from the URL that have not arrived yet stay hidden.
+    for (const color of this.initiallyHidden) {
+      if (!this.colors().some(known => known.toUpperCase() === color)) hidden.push(color);
+    }
+    const search = formatMapUrlState(this.map.getZoom(), [lat, lng], hidden);
+    history.replaceState(history.state, '', location.pathname + search + location.hash);
   }
 
   /** Draws the hexagons that are in view and of an active color. */

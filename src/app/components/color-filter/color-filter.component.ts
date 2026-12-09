@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  linkedSignal,
+  output,
+  untracked,
+} from '@angular/core';
 
 @Component({
   selector: 'app-color-filter',
@@ -10,18 +17,25 @@ export class ColorFilterComponent {
   readonly colors = input<string[]>([]);
   /** Hexagons in view per color, shown under each swatch. */
   readonly counts = input<ReadonlyMap<string, number>>(new Map());
+  /** Colors (`#RRGGBB`, upper case) that start switched off when they appear, e.g. from the URL. */
+  readonly initiallyHidden = input<ReadonlySet<string>>(new Set());
   readonly activeColorsChange = output<Set<string>>();
 
   /**
-   * Follows the color list: a color that appears starts active, a color that disappears is
+   * Follows the color list: a color that appears starts active (unless it is in
+   * `initiallyHidden`), a color that disappears is
    * dropped, and the others keep their state (regions arrive one by one while loading).
    */
   readonly activeColors = linkedSignal<string[], Set<string>>({
     source: this.colors,
     computation: (colors, previous) => {
-      if (!previous) return new Set(colors);
+      const hidden = untracked(this.initiallyHidden);
+      const startsActive = (color: string) => !hidden.has(color.toUpperCase());
+      if (!previous) return new Set(colors.filter(startsActive));
       const known = new Set(previous.source);
-      return new Set(colors.filter(color => !known.has(color) || previous.value.has(color)));
+      return new Set(
+        colors.filter(color => (known.has(color) ? previous.value.has(color) : startsActive(color)))
+      );
     },
   });
 

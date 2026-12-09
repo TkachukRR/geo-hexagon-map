@@ -3,6 +3,7 @@
   @if (colors().length) {
     <app-color-filter
       [colors]="colors()"
+      [initiallyHidden]="initiallyHidden"
       [counts]="countsInView()"
       (activeColorsChange)="onActiveColorsChange($event)"
     />
