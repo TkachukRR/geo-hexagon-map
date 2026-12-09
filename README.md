@@ -15,7 +15,7 @@ An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid
 - **Two-level cache.** Hexagons per resolution in memory, H3 cells in IndexedDB keyed by a fingerprint of the response, so a repeat visit skips the computation.
 - **Hexagon coloring.** Each hexagon takes the `COLOR_HEX` of its GeoJSON feature.
 - **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
-- **Layer filter.** Turn regions on or off by color, with All / None controls.
+- **Layer filter.** Turn regions on or off by color, with All / None controls; each color shows how many of its hexagons are in view.
 - **Hover tooltip.** Shows the region ID, H3 index, resolution and color.
 - **Hexagon counter.** A live `visible / total` count that updates on pan, zoom and filter changes.
 - **Rendering performance.** Uses the Canvas renderer (`L.canvas`), a `LayerGroup` for batch updates, and RxJS-debounced pan events.

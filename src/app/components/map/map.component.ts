@@ -14,7 +14,7 @@ import { debounceTime, takeUntil } from 'rxjs/operators';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
 import { HexagonModel } from '../../models/hexagon.model';
 import { RegionModel } from '../../models/region.model';
-import { filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
+import { countByColor, filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
 
 @Component({
   selector: 'app-map',
@@ -43,6 +43,8 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly isComputing = signal(false);
   readonly visibleCount = signal(0);
   readonly totalCount = signal(0);
+  /** Hexagons in view per color, whether the color is active or not. */
+  readonly countsInView = signal<ReadonlyMap<string, number>>(new Map());
 
   private readonly hexagonService = inject(HexagonService);
 
@@ -120,9 +122,10 @@ export class MapComponent implements OnInit, OnDestroy {
     this.hexagonLayer.clearLayers();
 
     const bounds = this.map.getBounds();
-    const visible = filterVisibleHexagons(hexagons, this.activeColors, vertex =>
-      bounds.contains(vertex)
-    );
+    const allColors = new Set(this.colors());
+    const inView = filterVisibleHexagons(hexagons, allColors, vertex => bounds.contains(vertex));
+    const visible = inView.filter(hex => this.activeColors.has(hex.color));
+    this.countsInView.set(countByColor(inView));
     this.totalCount.set(hexagons.length);
     this.visibleCount.set(visible.length);
 
