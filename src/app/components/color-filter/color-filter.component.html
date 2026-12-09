@@ -2,22 +2,22 @@
   <div class="color-filter__header">
     <p class="color-filter__title">Layers</p>
     <div class="color-filter__actions">
-      <button (click)="selectAll()">All</button>
-      <button (click)="selectNone()">None</button>
+      <button type="button" (click)="selectAll()">All</button>
+      <button type="button" (click)="selectNone()">None</button>
     </div>
   </div>
   <div class="color-filter__list">
     @for (color of colors(); track color) {
-      <div
+      <button
+        type="button"
         class="color-filter__item"
         [class.color-filter__item--inactive]="!activeColors().has(color)"
+        [attr.aria-pressed]="activeColors().has(color)"
+        [attr.aria-label]="'Show regions of color ' + color"
         (click)="toggle(color)"
       >
-        <span
-          class="color-filter__swatch"
-          [style.background-color]="color"
-        ></span>
-      </div>
+        <span class="color-filter__swatch" [style.background-color]="color"></span>
+      </button>
     }
   </div>
 </div>

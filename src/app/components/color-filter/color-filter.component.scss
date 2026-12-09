@@ -53,6 +53,9 @@
   }
 
   &__item {
+    padding: 0;
+    border: 0;
+    background: none;
     cursor: pointer;
     transition: opacity 0.2s;
 

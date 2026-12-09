@@ -1,29 +1,70 @@
 name: CI
 
+# One job instead of one job per check: GitHub bills every job rounded up to a
+# whole minute and each job would repeat `npm ci`. Every check step still runs
+# when an earlier one fails, so one run reports all failures.
+
 on:
+  pull_request:
   push:
     branches: [master]
-  pull_request:
-    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - name: Secret scan (gitleaks)
+        if: ${{ !cancelled() }}
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
         with:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm ci
+      - name: Install
+        id: install
+        if: ${{ !cancelled() }}
+        run: npm ci
 
-      - name: Build
-        run: npx ng build
+      - name: Conventional Commits
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: >-
+          npx commitlint --verbose
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
 
-      - name: Unit tests (Vitest)
-        run: npx ng test --watch=false
+      - name: ESLint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - name: Prettier
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run format:check
+
+      - name: Vitest
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test -- --watch=false --coverage
+
+      - name: Production build (with size budget)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build

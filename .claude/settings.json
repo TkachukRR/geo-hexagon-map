@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "ask": [
+      "Bash(npm install:*)",
+      "Bash(npm i:*)",
+      "Bash(npm add:*)",
+      "Bash(npm update:*)",
+      "Bash(npm uninstall:*)",
+      "Bash(npm remove:*)",
+      "Bash(npm exec:*)",
+      "Bash(npx:*)",
+      "Bash(npm audit fix:*)",
+      "Edit(/package.json)",
+      "Edit(/package-lock.json)",
+      "Edit(/.npmrc)",
+      "Write(/package.json)",
+      "Write(/package-lock.json)",
+      "Write(/.npmrc)"
+    ],
+    "deny": [
+      "Bash(git push origin master:*)",
+      "Bash(git push origin HEAD:master:*)",
+      "Bash(git push -u origin master:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Read(/.env)",
+      "Read(/.env.*)"
+    ]
+  }
+}

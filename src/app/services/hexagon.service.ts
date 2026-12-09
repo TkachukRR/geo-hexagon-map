@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import proj4 from 'proj4';
@@ -9,9 +9,7 @@ import { HexagonModel } from '../models/hexagon.model';
 import { DataResponseModel } from '../models/response-data.model';
 import { FeatureModel } from '../models/feature.model';
 
-@Injectable({
-  providedIn: 'root'
-})
+@Service()
 export class HexagonService {
   private hexagonCache: { [key: number]: HexagonModel[] } = {};
   private readonly DATA_URL = DATA_URL;
@@ -34,9 +32,7 @@ export class HexagonService {
       geometry: {
         ...feature.geometry,
         coordinates: feature.geometry.coordinates.map(polygon =>
-          polygon.map(ring =>
-            ring.map(point => proj4('EPSG:3857', 'EPSG:4326', point))
-          )
+          polygon.map(ring => ring.map(point => proj4('EPSG:3857', 'EPSG:4326', point)))
         ),
       },
     }));
@@ -46,14 +42,19 @@ export class HexagonService {
     return this.hexagonCache[resolution] ?? [];
   }
 
-  async convertPolygonsToHexagons(features: FeatureModel[], resolution: number): Promise<HexagonModel[]> {
+  async convertPolygonsToHexagons(
+    features: FeatureModel[],
+    resolution: number
+  ): Promise<HexagonModel[]> {
     if (this.hexagonCache[resolution]) {
       return this.hexagonCache[resolution];
     }
 
     const hexagons = features.flatMap(feature =>
       featureToH3Set(feature, resolution).map(h3Index => ({
-        coordinates: cellToBoundary(h3Index, true).map(([lat, lng]) => [lng, lat] as [number, number]),
+        coordinates: cellToBoundary(h3Index, true).map(
+          ([lat, lng]) => [lng, lat] as [number, number]
+        ),
         color: '#' + feature.properties.COLOR_HEX,
         h3Index,
         regionId: feature.properties.ID,
