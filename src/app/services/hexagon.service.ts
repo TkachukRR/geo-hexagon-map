@@ -20,6 +20,9 @@ export const HEXAGON_WORKER = new InjectionToken<() => HexagonWorkerPort>('HEXAG
 /** Called for each region as soon as the worker has converted it. */
 export type RegionListener = (region: RegionModel, hexagons: HexagonModel[]) => void;
 
+/** Called with the number of bytes received so far while the source streams in. */
+export type ProgressListener = (bytes: number) => void;
+
 interface Pending {
   resolve: (hexagons: HexagonModel[]) => void;
   reject: (error: Error) => void;
@@ -38,6 +41,7 @@ export class HexagonService implements OnDestroy {
     reject: (e: Error) => void;
   } | null = null;
   private onRegion: RegionListener = () => undefined;
+  private onProgress: ProgressListener = () => undefined;
   private loadResolution = -1;
   private loadHexagons: HexagonModel[] = [];
   private nextRequestId = 1;
@@ -46,11 +50,17 @@ export class HexagonService implements OnDestroy {
 
   /**
    * Starts loading. `onRegion` gets each region with its hexagons at `resolution` as soon as
-   * it is ready. Resolves to every region, or to [] when loading fails.
+   * it is ready, `onProgress` the bytes received so far. Resolves to every region, or to []
+   * when loading fails.
    */
-  async loadData(resolution: number, onRegion: RegionListener): Promise<RegionModel[]> {
+  async loadData(
+    resolution: number,
+    onRegion: RegionListener,
+    onProgress: ProgressListener = () => undefined
+  ): Promise<RegionModel[]> {
     this.worker ??= this.connect();
     this.onRegion = onRegion;
+    this.onProgress = onProgress;
     this.loadResolution = resolution;
     this.loadHexagons = [];
     const loaded = new Promise<RegionModel[]>((resolve, reject) => {
@@ -104,6 +114,9 @@ export class HexagonService implements OnDestroy {
       case 'region':
         this.loadHexagons.push(...message.hexagons);
         this.onRegion(message.region, message.hexagons);
+        break;
+      case 'progress':
+        this.onProgress(message.bytes);
         break;
       case 'loaded':
         this.hexagonCache.set(this.loadResolution, Promise.resolve(this.loadHexagons));

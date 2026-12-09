@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MapComponent } from './map.component';
 import { HexagonService } from '../../services/hexagon.service';
-import { RegionListener } from '../../services/hexagon.service';
+import { ProgressListener, RegionListener } from '../../services/hexagon.service';
 import { HexagonModel } from '../../models/hexagon.model';
 
 /** A hexagon around the initial map center (lat 22.5, lng 41). */
@@ -107,10 +107,33 @@ describe('MapComponent', () => {
     await render();
 
     expect(text('.status')).toBe('');
-    expect(service.loadData).toHaveBeenCalledWith(3, expect.any(Function));
+    expect(service.loadData).toHaveBeenCalledWith(3, expect.any(Function), expect.any(Function));
     expect(fixture.debugElement.queryAll(By.css('.color-filter__item')).length).toBe(2);
     // Two hexagons are in view, one is far away.
     expect(text('.hex-counter')).toBe('2 / 3 hexagons');
+  });
+
+  it('shows a progress bar and the received megabytes while the source streams in', async () => {
+    let report!: ProgressListener;
+    let finish!: () => void;
+    service.loadData.mockImplementation(
+      (_resolution: number, _onRegion: RegionListener, onProgress: ProgressListener) => {
+        report = onProgress;
+        return new Promise(resolve => (finish = () => resolve([])));
+      }
+    );
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('.load-progress'))).not.toBeNull();
+
+    report(3.5 * 1024 * 1024);
+    fixture.detectChanges();
+    expect(text('.status')).toBe('Loading regions… 0 · 3.5 MB');
+
+    finish();
+    await settle();
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('.load-progress'))).toBeNull();
+    expect(text('.status')).toBe('');
   });
 
   it('updates the counter when a color is switched off in the filter', async () => {

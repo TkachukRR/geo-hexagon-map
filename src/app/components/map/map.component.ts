@@ -39,6 +39,8 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly isLoading = signal(false);
   /** Regions received so far, shown while loading. */
   readonly loadedRegions = signal(0);
+  /** Megabytes of the source received so far, while loading. */
+  readonly receivedMegabytes = signal(0);
   /** True while the worker computes a resolution that is not cached yet. */
   readonly isComputing = signal(false);
   readonly visibleCount = signal(0);
@@ -93,7 +95,11 @@ export class MapComponent implements OnInit, OnDestroy {
     this.isLoading.set(true);
     const resolution = this.resolution;
     this.hexagonService
-      .loadData(resolution, (region, hexagons) => this.addRegion(region, hexagons, resolution))
+      .loadData(
+        resolution,
+        (region, hexagons) => this.addRegion(region, hexagons, resolution),
+        bytes => this.receivedMegabytes.set(bytes / 1024 / 1024)
+      )
       .finally(() => this.isLoading.set(false));
   }
 

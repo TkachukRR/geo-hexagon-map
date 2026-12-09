@@ -15,6 +15,9 @@ import { HexagonWorkerResponse } from './hexagon-worker.messages';
 
 type Post = (message: HexagonWorkerResponse) => void;
 
+/** Received bytes between two progress messages. */
+export const PROGRESS_STEP = 256 * 1024;
+
 /**
  * Everything the hexagon worker does, without the worker globals, so it can be tested.
  *
@@ -33,7 +36,8 @@ export class HexagonEngine {
   constructor(
     private readonly fetchFn: typeof fetch,
     private readonly cache: CellCache,
-    private readonly post: Post
+    private readonly post: Post,
+    private readonly progressStep = PROGRESS_STEP
   ) {}
 
   load(url: string, resolution: number): Promise<void> {
@@ -52,15 +56,24 @@ export class HexagonEngine {
     if (!response.ok || !response.body) {
       throw new Error(`Request failed: ${response.status} ${url}`);
     }
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
     const splitter = new FeatureStreamSplitter();
     const hash = new Fnv1aHash();
     const cellsAtLoad: RegionCellsModel[] = [];
+    let bytes = 0;
+    let reportedBytes = 0;
 
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      hash.update(chunk.value);
-      for (const text of splitter.push(chunk.value)) {
-        const region = this.toRegion(JSON.parse(text) as SourceFeatureModel);
+      bytes += chunk.value.byteLength;
+      if (bytes - reportedBytes >= this.progressStep) {
+        reportedBytes = bytes;
+        this.post({ type: 'progress', bytes });
+      }
+      const text = decoder.decode(chunk.value, { stream: true });
+      hash.update(text);
+      for (const featureText of splitter.push(text)) {
+        const region = this.toRegion(JSON.parse(featureText) as SourceFeatureModel);
         this.regions.push(region);
         const [cells] = fillRegions([region], resolution);
         cellsAtLoad.push(cells);
