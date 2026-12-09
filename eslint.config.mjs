@@ -119,7 +119,7 @@ export default tseslint.config(
     rules: {
       ...templateRecommended,
     },
-  }
+  },
 
   {
     files: ['.pa11yci.cjs'],
