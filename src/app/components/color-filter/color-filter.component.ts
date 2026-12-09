@@ -4,6 +4,7 @@ import {
   Input,
   OnChanges,
   Output,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { NgClass } from '@angular/common';
 
@@ -11,6 +12,7 @@ import { NgClass } from '@angular/common';
   selector: 'app-color-filter',
   imports: [NgClass],
   templateUrl: './color-filter.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./color-filter.component.scss'],
 })
 export class ColorFilterComponent implements OnChanges {

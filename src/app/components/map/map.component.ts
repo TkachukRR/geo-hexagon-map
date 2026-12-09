@@ -1,4 +1,10 @@
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  OnDestroy,
+  OnInit,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { HexagonService } from '../../services/hexagon.service';
 
 import * as L from 'leaflet';
@@ -12,6 +18,7 @@ import { ColorFilterComponent } from '../color-filter/color-filter.component';
   selector: 'app-map',
   imports: [ColorFilterComponent],
   templateUrl: './map.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./map.component.scss'],
 })
 export class MapComponent implements OnInit, OnDestroy {
