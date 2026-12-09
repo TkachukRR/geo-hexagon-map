@@ -1,5 +1,7 @@
 # Geo Hexagon Map
 
+![CI](https://github.com/TkachukRR/geo-hexagon-map/actions/workflows/ci.yml/badge.svg)
+
 ![Preview](docs/preview.png)
 
 An Angular 18 app that renders GeoJSON regions as an interactive H3 hexagon grid on a Leaflet map. Hexagon size follows the zoom level, and you can filter regions by color.
@@ -37,6 +39,18 @@ npm install
 npm start        # ng serve, then open http://localhost:4200/
 npm run build    # production build
 npm test         # unit tests (Karma + Jasmine)
+npx ng test --watch=false --browsers=ChromeHeadlessCI   # headless, as in CI
+```
+
+## Project structure
+
+```
+src/app/
+├── components/map/            # Leaflet map that renders the hexagons
+├── components/color-filter/   # filter hexagons by color
+├── services/hexagon.service.ts  # loads the data, reprojects EPSG:3857 → 4326, converts to H3 cells (+ unit tests)
+├── models/                    # GeoJSON feature and hexagon models
+└── constants/url-data.constant.ts  # data source URL
 ```
 
 ## Data
