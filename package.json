@@ -21,7 +21,7 @@
     "@angular/compiler": "^22.3.2",
     "@angular/core": "^22.3.2",
     "@angular/platform-browser": "^22.3.2",
-    "@types/leaflet": "^1.9.14",
+    "@types/leaflet": "^1.9.23",
     "geojson2h3": "^1.3.2",
     "h3-js": "^4.1.0",
     "leaflet": "^1.9.4",
