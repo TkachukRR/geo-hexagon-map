@@ -6,8 +6,9 @@ These rules apply to every AI coding agent in this repository. If a rule conflic
 
 A single-page Angular 22 demo: GeoJSON regions rendered as an H3 hexagon grid on a Leaflet map, with a zoom-dependent resolution and a color filter. Live demo on Netlify (`netlify.toml`, publish dir `dist/geo-hexagon-map/browser`). Read [README.md](README.md) first.
 
-- `scripts/data/build-hexagons.mjs` (`npm run data:build`): build-time reprojection and polygon-to-H3 conversion; writes `public/data/hexagons.json`. Rerun it when the source data or the resolutions change.
-- `src/app/services/hexagon.service.ts`: loads the precomputed cells and builds hexagon boundaries per resolution, cached.
+- `src/app/workers/`: Web Worker that streams the source GeoJSON, converts regions to H3 cells per resolution and caches them in IndexedDB. The logic is in `hexagon-engine.ts`, testable without a worker. Bump `CELL_CACHE_VERSION` in `cell-cache.ts` when the conversion changes.
+- `src/app/geo/`: pure geometry helpers (stream splitting, reprojection, simplification, H3 conversion).
+- `src/app/services/hexagon.service.ts`: main-thread side of the worker.
 - `src/app/components/map/`: the Leaflet map, resolution per zoom level, visible/total counter.
 - `src/app/components/color-filter/`: the color filter panel.
 

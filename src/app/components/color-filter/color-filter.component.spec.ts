@@ -45,4 +45,29 @@ describe('ColorFilterComponent', () => {
     allButton.nativeElement.click();
     expect(emitted.pop()!.size).toBe(3);
   });
+
+  it('keeps the state of known colors when new colors arrive, and starts new ones active', () => {
+    component.toggle('#00bb00');
+    fixture.componentRef.setInput('colors', ['#aa0000', '#00bb00', '#0000cc', '#dddddd']);
+    fixture.detectChanges();
+
+    expect([...component.activeColors()].sort()).toEqual(['#0000cc', '#aa0000', '#dddddd']);
+  });
+
+  it('drops colors that disappear from the list', () => {
+    fixture.componentRef.setInput('colors', ['#aa0000']);
+    fixture.detectChanges();
+
+    expect([...component.activeColors()]).toEqual(['#aa0000']);
+  });
+
+  it('toggles a color when its swatch is clicked and reflects it in aria-pressed', () => {
+    const swatch = fixture.debugElement.queryAll(By.css('.color-filter__item'))[0];
+
+    swatch.nativeElement.click();
+    fixture.detectChanges();
+
+    expect(swatch.nativeElement.getAttribute('aria-pressed')).toBe('false');
+    expect(emitted.pop()!.has('#aa0000')).toBe(false);
+  });
 });

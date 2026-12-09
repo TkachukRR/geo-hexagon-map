@@ -3,10 +3,14 @@
   @if (colors().length) {
     <app-color-filter [colors]="colors()" (activeColorsChange)="onActiveColorsChange($event)" />
   }
-  @if (!isLoading() && totalCount()) {
+  @if (totalCount()) {
     <div class="hex-counter">{{ visibleCount() }} / {{ totalCount() }} hexagons</div>
   }
-  @if (isLoading()) {
-    <div class="loading">Loading...</div>
-  }
+  <div class="status" role="status">
+    @if (isLoading()) {
+      Loading regions… {{ loadedRegions() }}
+    } @else if (isComputing()) {
+      Calculating hexagons…
+    }
+  </div>
 </div>

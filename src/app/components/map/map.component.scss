@@ -22,16 +22,19 @@
   color: var(--text-primary);
 }
 
-.loading {
+.status {
   position: absolute;
-  top: 50%;
+  top: 10px;
   left: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--panel-bg);
-  padding: 10px 16px;
-  border-radius: var(--panel-radius);
-  box-shadow: var(--panel-shadow);
+  transform: translateX(-50%);
   z-index: 1000;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-primary);
+
+  &:not(:empty) {
+    background: var(--panel-bg);
+    padding: 4px 12px;
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
+  }
 }

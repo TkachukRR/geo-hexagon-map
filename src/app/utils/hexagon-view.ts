@@ -14,11 +14,6 @@ export function resolutionForZoom(zoom: number): number {
   return ZOOM_TO_RESOLUTION.find(([maxZoom]) => zoom < maxZoom)?.[1] ?? MAX_RESOLUTION;
 }
 
-/** Distinct region colors, in the order they first appear. */
-export function uniqueColors(regions: readonly { color: string }[]): string[] {
-  return [...new Set(regions.map(region => region.color))];
-}
-
 /**
  * Hexagons whose color is active and that have at least one vertex inside the view.
  * `isInView` receives a vertex as [lat, lng].

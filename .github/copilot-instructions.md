@@ -12,7 +12,7 @@
 
 - Angular 22, TypeScript 6 strict, standalone components, zoneless change detection, `OnPush`.
 - Use `inject()`, signals (`input()`, `output()`, `computed()`, `linkedSignal()`) and built-in control flow.
-- Leaflet for the map, h3-js for hexagon boundaries in the app; proj4 and geojson2h3 only in the build-time script `scripts/data/build-hexagons.mjs`.
+- Leaflet for the map; h3-js and geojson2h3 run in a Web Worker (`src/app/workers/`), which streams the source GeoJSON and caches H3 cells in IndexedDB.
 - No new dependencies or third-party scripts without owner approval. Never commit secrets.
 - Commits and PRs: English, Conventional Commits.
 
@@ -20,7 +20,7 @@
 
 Report each miss as a finding with file, line, severity (high/medium/low) and a one-line fix:
 
-- Bugs in the build-time H3 conversion, the per-resolution cache, zoom-to-resolution mapping or color filtering.
+- Bugs in the streaming parser, simplification, H3 conversion, the IndexedDB and per-resolution caches, worker messages, zoom-to-resolution mapping or color filtering.
 - Change detection: state shown in a template is a signal; no `ChangeDetectorRef` workarounds; subscriptions and map listeners are cleaned up.
 - Accessibility: interactive elements are buttons with an accessible name and visible focus; color is not the only cue.
 - Tests cover changed behavior; no test or CI check was disabled or weakened.

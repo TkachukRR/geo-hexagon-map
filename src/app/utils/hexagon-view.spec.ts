@@ -1,5 +1,5 @@
 import { HexagonModel } from '../models/hexagon.model';
-import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from './hexagon-view';
+import { filterVisibleHexagons, resolutionForZoom } from './hexagon-view';
 
 function hex(color: string, coordinates: [number, number][]): HexagonModel {
   return { color, coordinates, h3Index: `h-${color}`, regionId: 1 };
@@ -24,17 +24,6 @@ describe('resolutionForZoom', () => {
   it('never makes hexagons bigger when zooming in', () => {
     const resolutions = Array.from({ length: 19 }, (_, zoom) => resolutionForZoom(zoom));
     expect(resolutions).toEqual([...resolutions].sort((a, b) => a - b));
-  });
-});
-
-describe('uniqueColors', () => {
-  it('returns each color once, in order of first appearance', () => {
-    const regions = [{ color: '#ff0000' }, { color: '#00ff00' }, { color: '#ff0000' }];
-    expect(uniqueColors(regions)).toEqual(['#ff0000', '#00ff00']);
-  });
-
-  it('returns an empty list for no regions', () => {
-    expect(uniqueColors([])).toEqual([]);
   });
 });
 
