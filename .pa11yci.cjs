@@ -10,10 +10,9 @@ module.exports = {
     timeout: 30000,
     // Wait for the data and the color filter to render.
     wait: 3000,
-    // Leaflet's own zoom buttons: axe inside pa11y reports the "−" glyph (black
-    // on white, 21:1) as low contrast; axe-core run directly in Chromium does not.
-    // Everything else on the page, Leaflet attribution included, is checked.
-    hideElements: '.leaflet-control-zoom',
+    // axe "incomplete" results (it could not compute the colors, e.g. text over
+    // map tiles) are reported as warnings; confirmed violations stay errors.
+    levelCapWhenNeedsReview: 'warning',
     chromeLaunchConfig: {
       ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
       args: ['--no-sandbox'],
