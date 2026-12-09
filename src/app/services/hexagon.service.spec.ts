@@ -68,6 +68,18 @@ describe('HexagonService', () => {
     expect(onRegion).toHaveBeenNthCalledWith(1, { id: 1, color: '#ff0000' }, [hexagon('a')]);
   });
 
+  it('passes the progress of the download to the listener', async () => {
+    const onProgress = vi.fn();
+    const loaded = service.loadData(3, vi.fn(), onProgress);
+
+    worker.reply({ type: 'progress', bytes: 1024 });
+    worker.reply({ type: 'progress', bytes: 2048 });
+    worker.reply({ type: 'loaded', regions: [] });
+
+    await loaded;
+    expect(onProgress.mock.calls).toEqual([[1024], [2048]]);
+  });
+
   it('serves the load resolution from the streamed regions without asking the worker', async () => {
     const loaded = service.loadData(3, () => undefined);
     worker.reply({

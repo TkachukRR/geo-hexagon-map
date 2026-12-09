@@ -11,6 +11,8 @@ export type HexagonWorkerRequest =
 /** Messages from the hexagon worker to the app. */
 export type HexagonWorkerResponse =
   | { type: 'region'; region: RegionModel; resolution: number; hexagons: HexagonModel[] }
+  /** Bytes of the response received so far (decompressed; the total is not known). */
+  | { type: 'progress'; bytes: number }
   | { type: 'loaded'; regions: RegionModel[] }
   | { type: 'hexagons'; requestId: number; resolution: number; hexagons: HexagonModel[] }
   | { type: 'error'; requestId?: number; message: string };

@@ -10,9 +10,16 @@
   @if (totalCount()) {
     <div class="hex-counter">{{ visibleCount() }} / {{ totalCount() }} hexagons</div>
   }
+  @if (isLoading()) {
+    <div class="load-progress" role="progressbar" aria-label="Loading map data"></div>
+  }
   <div class="status" role="status">
     @if (isLoading()) {
       Loading regions… {{ loadedRegions() }}
+      @if (receivedMegabytes()) {
+        <!-- Visible only: announcing every step would flood screen readers. -->
+        <span aria-hidden="true">· {{ receivedMegabytes().toFixed(1) }} MB</span>
+      }
     } @else if (isComputing()) {
       Calculating hexagons…
     }
