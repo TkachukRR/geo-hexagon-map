@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import * as L from 'leaflet';
 import { MapComponent } from './map.component';
 import { HexagonService } from '../../services/hexagon.service';
-import { RegionListener } from '../../services/hexagon.service';
+import { ProgressListener, RegionListener } from '../../services/hexagon.service';
 import { HexagonModel } from '../../models/hexagon.model';
 
 /** A hexagon around the initial map center (lat 22.5, lng 41). */
@@ -108,10 +109,33 @@ describe('MapComponent', () => {
     await render();
 
     expect(text('.status')).toBe('');
-    expect(service.loadData).toHaveBeenCalledWith(3, expect.any(Function));
+    expect(service.loadData).toHaveBeenCalledWith(3, expect.any(Function), expect.any(Function));
     expect(fixture.debugElement.queryAll(By.css('.color-filter__item')).length).toBe(2);
     // Two hexagons are in view, one is far away.
     expect(text('.hex-counter')).toBe('2 / 3 hexagons');
+  });
+
+  it('shows a progress bar and the received megabytes while the source streams in', async () => {
+    let report!: ProgressListener;
+    let finish!: () => void;
+    service.loadData.mockImplementation(
+      (_resolution: number, _onRegion: RegionListener, onProgress: ProgressListener) => {
+        report = onProgress;
+        return new Promise(resolve => (finish = () => resolve([])));
+      }
+    );
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('.load-progress'))).not.toBeNull();
+
+    report(3.5 * 1024 * 1024);
+    fixture.detectChanges();
+    expect(text('.status')).toBe('Loading regions… 0 · 3.5 MB');
+
+    finish();
+    await settle();
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('.load-progress'))).toBeNull();
+    expect(text('.status')).toBe('');
   });
 
   it('updates the counter when a color is switched off in the filter', async () => {
@@ -122,6 +146,8 @@ describe('MapComponent', () => {
     fixture.detectChanges();
 
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
+    // The count under a switched-off color still shows what is in view.
+    expect(text('.color-filter__item:first-child .color-filter__count')).toBe('1');
   });
 
   it('asks for a finer H3 resolution after zooming in and shows progress meanwhile', async () => {
@@ -207,7 +233,7 @@ describe('MapComponent', () => {
     const map = fixture.componentInstance.map;
     expect(map.getZoom()).toBe(8);
     expect(map.getCenter()).toMatchObject({ lat: 22.6, lng: 41.1 });
-    expect(service.loadData).toHaveBeenCalledWith(4, expect.any(Function));
+    expect(service.loadData).toHaveBeenCalledWith(4, expect.any(Function), expect.any(Function));
     // Red is off: only the green hexagon is drawn.
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
     const items = fixture.debugElement.queryAll(By.css('.color-filter__item'));
@@ -226,6 +252,28 @@ describe('MapComponent', () => {
     fixture.componentInstance.map.setView([23, 42], 7, { animate: false });
     await settle();
     expect(location.search).toBe('?z=7&c=23.0000,42.0000&hide=00FF00');
+  });
+
+  it('uses one shared tooltip that follows the hovered hexagon', async () => {
+    await render();
+    const map = fixture.componentInstance.map;
+    const polygons: L.Polygon[] = [];
+    map.eachLayer(layer => {
+      if (layer instanceof L.Polygon) polygons.push(layer);
+    });
+    expect(polygons.length).toBe(2);
+    const tooltips = () => document.querySelectorAll('.leaflet-tooltip');
+
+    polygons[0].fire('mousemove', { latlng: L.latLng(22.5, 41) }, true);
+    expect(tooltips().length).toBe(1);
+    expect(tooltips()[0].textContent).toBe('Region: 1H3: h-#ff0000Res: 3Color: #ff0000');
+
+    polygons[1].fire('mousemove', { latlng: L.latLng(22.6, 41.1) }, true);
+    expect(tooltips().length).toBe(1);
+    expect(tooltips()[0].textContent).toContain('H3: h-#00ff00');
+
+    polygons[1].fire('mouseout', {}, true);
+    expect(tooltips().length).toBe(0);
   });
 
   it('keeps an empty map when loading fails', async () => {

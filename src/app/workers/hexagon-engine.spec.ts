@@ -79,6 +79,16 @@ describe('HexagonEngine', () => {
     ]);
   });
 
+  it('reports the received bytes every progress step while streaming', async () => {
+    const engine = new HexagonEngine(streamingFetch(sourceText), cache, post, 100);
+    await engine.load('data.json', 3);
+
+    const progress = messages.flatMap(m => (m.type === 'progress' ? [m.bytes] : []));
+    expect(progress.length).toBe(Math.floor(sourceText.length / 100));
+    expect(progress.every((bytes, i) => bytes === (i + 1) * 100)).toBe(true);
+    expect(messages.at(-1)?.type).toBe('loaded');
+  });
+
   it('downloads the source once, however often load is called', async () => {
     const fetchFn = streamingFetch(sourceText);
     const engine = new HexagonEngine(fetchFn, cache, post);

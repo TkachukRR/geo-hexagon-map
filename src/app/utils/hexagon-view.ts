@@ -25,3 +25,10 @@ export function filterVisibleHexagons(
 ): HexagonModel[] {
   return hexagons.filter(hex => activeColors.has(hex.color) && hex.coordinates.some(isInView));
 }
+
+/** Number of hexagons per color, for example of those in view. */
+export function countByColor(hexagons: readonly HexagonModel[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const hex of hexagons) counts.set(hex.color, (counts.get(hex.color) ?? 0) + 1);
+  return counts;
+}

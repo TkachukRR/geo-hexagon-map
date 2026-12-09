@@ -15,6 +15,8 @@ import {
 })
 export class ColorFilterComponent {
   readonly colors = input<string[]>([]);
+  /** Hexagons in view per color, shown under each swatch. */
+  readonly counts = input<ReadonlyMap<string, number>>(new Map());
   /** Colors (`#RRGGBB`, upper case) that start switched off when they appear, e.g. from the URL. */
   readonly initiallyHidden = input<ReadonlySet<string>>(new Set());
   readonly activeColorsChange = output<Set<string>>();
