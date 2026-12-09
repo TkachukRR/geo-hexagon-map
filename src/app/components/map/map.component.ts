@@ -1,6 +1,13 @@
-import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { HexagonService } from '../../services/hexagon.service';
-import { NgIf } from '@angular/common';
+
 import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
@@ -10,31 +17,28 @@ import { ColorFilterComponent } from '../color-filter/color-filter.component';
 
 @Component({
   selector: 'app-map',
-  standalone: true,
-  imports: [NgIf, ColorFilterComponent],
+  imports: [ColorFilterComponent],
   templateUrl: './map.component.html',
-  styleUrls: ['./map.component.scss']
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './map.component.scss',
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
   private convertedData: FeatureModel[] = [];
   private hexagonLayer!: L.LayerGroup;
   private renderer!: L.Canvas;
-  colors: string[] = [];
+  readonly colors = signal<string[]>([]);
   private activeColors = new Set<string>();
   private resolution = 3;
   private hexagonOpacity = 0.5;
   private isZooming = false;
   private readonly destroy$ = new Subject<void>();
   private readonly moveEnd$ = new Subject<void>();
-  public isLoading = false;
-  public visibleCount = 0;
-  public totalCount = 0;
+  readonly isLoading = signal(false);
+  readonly visibleCount = signal(0);
+  readonly totalCount = signal(0);
 
-  constructor(
-    private hexagonService: HexagonService,
-    private cdr: ChangeDetectorRef,
-  ) {}
+  private readonly hexagonService = inject(HexagonService);
 
   ngOnInit(): void {
     this.initMap();
@@ -51,13 +55,15 @@ export class MapComponent implements OnInit, OnDestroy {
     this.map = L.map('map').setView([22.5, 41.0], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(this.map);
 
     this.renderer = L.canvas();
     this.hexagonLayer = L.layerGroup().addTo(this.map);
 
-    this.moveEnd$.pipe(debounceTime(150), takeUntil(this.destroy$))
+    this.moveEnd$
+      .pipe(debounceTime(150), takeUntil(this.destroy$))
       .subscribe(() => this.updateHexagons());
 
     this.map.on('zoomstart', () => {
@@ -69,36 +75,47 @@ export class MapComponent implements OnInit, OnDestroy {
     });
 
     this.map.on('moveend', () => {
-      if (this.isZooming) { this.isZooming = false; return; }
+      if (this.isZooming) {
+        this.isZooming = false;
+        return;
+      }
       this.moveEnd$.next();
     });
   }
 
   private loadData(): void {
-    this.isLoading = true;
-    this.hexagonService.loadData().then((data: FeatureModel[]) => {
-      this.convertedData = data;
-      this.colors = [...new Set(data.map(f => '#' + f.properties.COLOR_HEX))];
-      this.activeColors = new Set(this.colors);
-      this.updateHexagons();
-    }).finally(() => {
-      this.isLoading = false;
-    });
+    this.isLoading.set(true);
+    this.hexagonService
+      .loadData()
+      .then((data: FeatureModel[]) => {
+        this.convertedData = data;
+        const colors = [
+          ...new Set(data.map((f) => '#' + f.properties.COLOR_HEX)),
+        ];
+        this.colors.set(colors);
+        this.activeColors = new Set(colors);
+        this.updateHexagons();
+      })
+      .finally(() => {
+        this.isLoading.set(false);
+      });
   }
 
   onActiveColorsChange(activeColors: Set<string>): void {
     this.activeColors = activeColors;
-    this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+    this.addHexagonsToMap(
+      this.hexagonService.getCachedHexagons(this.resolution),
+    );
   }
 
   private addHexagonsToMap(hexagons: HexagonModel[]): void {
     this.hexagonLayer.clearLayers();
 
     const visible = this.filterVisibleHexagons(hexagons);
-    this.totalCount = hexagons.length;
-    this.visibleCount = visible.length;
+    this.totalCount.set(hexagons.length);
+    this.visibleCount.set(visible.length);
 
-    visible.forEach(hex => {
+    visible.forEach((hex) => {
       L.polygon(hex.coordinates, {
         color: hex.color,
         fillOpacity: this.hexagonOpacity,
@@ -114,9 +131,12 @@ export class MapComponent implements OnInit, OnDestroy {
 
   private filterVisibleHexagons(hexagons: HexagonModel[]): HexagonModel[] {
     const bounds = this.map.getBounds();
-    return hexagons.filter(hex =>
-      this.activeColors.has(hex.color) &&
-      hex.coordinates.some(coord => bounds.contains(coord as L.LatLngExpression))
+    return hexagons.filter(
+      (hex) =>
+        this.activeColors.has(hex.color) &&
+        hex.coordinates.some((coord) =>
+          bounds.contains(coord as L.LatLngExpression),
+        ),
     );
   }
 
@@ -128,7 +148,9 @@ export class MapComponent implements OnInit, OnDestroy {
       this.resolution = newResolution;
       this.updateHexagons();
     } else {
-      this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+      this.addHexagonsToMap(
+        this.hexagonService.getCachedHexagons(this.resolution),
+      );
     }
   }
 
@@ -147,16 +169,18 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   private async updateHexagons(): Promise<void> {
-    this.isLoading = true;
-    this.cdr.detectChanges();
+    this.isLoading.set(true);
 
     try {
-      const hexagons = await this.hexagonService.convertPolygonsToHexagons(this.convertedData, this.resolution);
+      const hexagons = await this.hexagonService.convertPolygonsToHexagons(
+        this.convertedData,
+        this.resolution,
+      );
       this.addHexagonsToMap(hexagons);
     } catch (error) {
       console.error('Error updating hexagons:', error);
     } finally {
-      this.isLoading = false;
+      this.isLoading.set(false);
     }
   }
 }

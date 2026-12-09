@@ -4,7 +4,7 @@
 
 ![Preview](docs/preview.png)
 
-An Angular 18 app that renders GeoJSON regions as an interactive H3 hexagon grid on a Leaflet map. Hexagon size follows the zoom level, and you can filter regions by color.
+An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid on a Leaflet map. Hexagon size follows the zoom level, and you can filter regions by color.
 
 **Live demo:** https://geo-hexagon-map.netlify.app/
 
@@ -24,8 +24,8 @@ An Angular 18 app that renders GeoJSON regions as an interactive H3 hexagon grid
 
 | Library | Version | Purpose |
 |---|---|---|
-| [Angular](https://angular.dev) | 18.2 | Framework, standalone components |
-| [TypeScript](https://www.typescriptlang.org) | 5.5 | Language |
+| [Angular](https://angular.dev) | 22.3 | Framework: standalone components, signals, zoneless change detection |
+| [TypeScript](https://www.typescriptlang.org) | 6.0 | Language |
 | [RxJS](https://rxjs.dev) | 7.8 | Debounced map events |
 | [Leaflet](https://leafletjs.com) | 1.9 | Interactive map rendering |
 | [h3-js](https://h3geo.org) | 4.1 | Hexagonal hierarchical grid |
@@ -35,11 +35,11 @@ An Angular 18 app that renders GeoJSON regions as an interactive H3 hexagon grid
 ## Getting started
 
 ```bash
-npm install
+npm ci           # Node 24, see .nvmrc
 npm start        # ng serve, then open http://localhost:4200/
 npm run build    # production build
-npm test         # unit tests (Karma + Jasmine)
-npx ng test --watch=false --browsers=ChromeHeadlessCI   # headless, as in CI
+npm test         # unit tests (Vitest, watch mode)
+npx ng test --watch=false   # single run, as in CI
 ```
 
 ## Project structure

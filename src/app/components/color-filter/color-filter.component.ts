@@ -1,42 +1,44 @@
-import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
-import { NgFor, NgClass } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  linkedSignal,
+  output,
+} from '@angular/core';
 
 @Component({
   selector: 'app-color-filter',
-  standalone: true,
-  imports: [NgFor, NgClass],
   templateUrl: './color-filter.component.html',
-  styleUrls: ['./color-filter.component.scss'],
+  styleUrl: './color-filter.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ColorFilterComponent implements OnChanges {
-  @Input() colors: string[] = [];
-  @Output() activeColorsChange = new EventEmitter<Set<string>>();
+export class ColorFilterComponent {
+  readonly colors = input<string[]>([]);
+  readonly activeColorsChange = output<Set<string>>();
 
-  activeColors = new Set<string>();
-
-  ngOnChanges(): void {
-    this.activeColors = new Set(this.colors);
-  }
+  /** Resets to "all active" whenever a new list of colors arrives. */
+  readonly activeColors = linkedSignal(() => new Set(this.colors()));
 
   toggle(color: string): void {
-    this.activeColors.has(color)
-      ? this.activeColors.delete(color)
-      : this.activeColors.add(color);
-
-    this.emit();
+    const next = new Set(this.activeColors());
+    if (next.has(color)) {
+      next.delete(color);
+    } else {
+      next.add(color);
+    }
+    this.update(next);
   }
 
   selectAll(): void {
-    this.activeColors = new Set(this.colors);
-    this.emit();
+    this.update(new Set(this.colors()));
   }
 
   selectNone(): void {
-    this.activeColors.clear();
-    this.emit();
+    this.update(new Set());
   }
 
-  private emit(): void {
-    this.activeColorsChange.emit(new Set(this.activeColors));
+  private update(next: Set<string>): void {
+    this.activeColors.set(next);
+    this.activeColorsChange.emit(new Set(next));
   }
 }
