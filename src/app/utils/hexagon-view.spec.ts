@@ -1,5 +1,5 @@
 import { HexagonModel } from '../models/hexagon.model';
-import { filterVisibleHexagons, resolutionForZoom } from './hexagon-view';
+import { filterVisibleHexagons, resolutionForZoom, countByColor } from './hexagon-view';
 
 function hex(color: string, coordinates: [number, number][]): HexagonModel {
   return { color, coordinates, h3Index: `h-${color}`, regionId: 1 };
@@ -66,5 +66,16 @@ describe('filterVisibleHexagons', () => {
       red,
       blue,
     ]);
+  });
+});
+
+describe('countByColor', () => {
+  it('counts hexagons per color and is empty for no hexagons', () => {
+    const counts = countByColor([hex('#a', []), hex('#b', []), hex('#a', [])]);
+    expect([...counts]).toEqual([
+      ['#a', 2],
+      ['#b', 1],
+    ]);
+    expect(countByColor([]).size).toBe(0);
   });
 });

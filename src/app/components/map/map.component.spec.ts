@@ -122,6 +122,8 @@ describe('MapComponent', () => {
     fixture.detectChanges();
 
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
+    // The count under a switched-off color still shows what is in view.
+    expect(text('.color-filter__item:first-child .color-filter__count')).toBe('1');
   });
 
   it('asks for a finer H3 resolution after zooming in and shows progress meanwhile', async () => {
