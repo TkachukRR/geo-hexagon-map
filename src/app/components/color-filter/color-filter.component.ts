@@ -1,11 +1,17 @@
-import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
-import { NgFor, NgClass } from '@angular/common';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+} from '@angular/core';
+import { NgClass } from '@angular/common';
 
 @Component({
-    selector: 'app-color-filter',
-    imports: [NgFor, NgClass],
-    templateUrl: './color-filter.component.html',
-    styleUrls: ['./color-filter.component.scss']
+  selector: 'app-color-filter',
+  imports: [NgClass],
+  templateUrl: './color-filter.component.html',
+  styleUrls: ['./color-filter.component.scss'],
 })
 export class ColorFilterComponent implements OnChanges {
   @Input() colors: string[] = [];

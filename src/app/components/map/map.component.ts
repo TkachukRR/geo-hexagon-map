@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { HexagonService } from '../../services/hexagon.service';
-import { NgIf } from '@angular/common';
+
 import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
@@ -9,10 +9,10 @@ import { HexagonModel } from '../../models/hexagon.model';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
 
 @Component({
-    selector: 'app-map',
-    imports: [NgIf, ColorFilterComponent],
-    templateUrl: './map.component.html',
-    styleUrls: ['./map.component.scss']
+  selector: 'app-map',
+  imports: [ColorFilterComponent],
+  templateUrl: './map.component.html',
+  styleUrls: ['./map.component.scss'],
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
@@ -50,13 +50,15 @@ export class MapComponent implements OnInit, OnDestroy {
     this.map = L.map('map').setView([22.5, 41.0], 6);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(this.map);
 
     this.renderer = L.canvas();
     this.hexagonLayer = L.layerGroup().addTo(this.map);
 
-    this.moveEnd$.pipe(debounceTime(150), takeUntil(this.destroy$))
+    this.moveEnd$
+      .pipe(debounceTime(150), takeUntil(this.destroy$))
       .subscribe(() => this.updateHexagons());
 
     this.map.on('zoomstart', () => {
@@ -68,26 +70,36 @@ export class MapComponent implements OnInit, OnDestroy {
     });
 
     this.map.on('moveend', () => {
-      if (this.isZooming) { this.isZooming = false; return; }
+      if (this.isZooming) {
+        this.isZooming = false;
+        return;
+      }
       this.moveEnd$.next();
     });
   }
 
   private loadData(): void {
     this.isLoading = true;
-    this.hexagonService.loadData().then((data: FeatureModel[]) => {
-      this.convertedData = data;
-      this.colors = [...new Set(data.map(f => '#' + f.properties.COLOR_HEX))];
-      this.activeColors = new Set(this.colors);
-      this.updateHexagons();
-    }).finally(() => {
-      this.isLoading = false;
-    });
+    this.hexagonService
+      .loadData()
+      .then((data: FeatureModel[]) => {
+        this.convertedData = data;
+        this.colors = [
+          ...new Set(data.map((f) => '#' + f.properties.COLOR_HEX)),
+        ];
+        this.activeColors = new Set(this.colors);
+        this.updateHexagons();
+      })
+      .finally(() => {
+        this.isLoading = false;
+      });
   }
 
   onActiveColorsChange(activeColors: Set<string>): void {
     this.activeColors = activeColors;
-    this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+    this.addHexagonsToMap(
+      this.hexagonService.getCachedHexagons(this.resolution),
+    );
   }
 
   private addHexagonsToMap(hexagons: HexagonModel[]): void {
@@ -97,7 +109,7 @@ export class MapComponent implements OnInit, OnDestroy {
     this.totalCount = hexagons.length;
     this.visibleCount = visible.length;
 
-    visible.forEach(hex => {
+    visible.forEach((hex) => {
       L.polygon(hex.coordinates, {
         color: hex.color,
         fillOpacity: this.hexagonOpacity,
@@ -113,9 +125,12 @@ export class MapComponent implements OnInit, OnDestroy {
 
   private filterVisibleHexagons(hexagons: HexagonModel[]): HexagonModel[] {
     const bounds = this.map.getBounds();
-    return hexagons.filter(hex =>
-      this.activeColors.has(hex.color) &&
-      hex.coordinates.some(coord => bounds.contains(coord as L.LatLngExpression))
+    return hexagons.filter(
+      (hex) =>
+        this.activeColors.has(hex.color) &&
+        hex.coordinates.some((coord) =>
+          bounds.contains(coord as L.LatLngExpression),
+        ),
     );
   }
 
@@ -127,7 +142,9 @@ export class MapComponent implements OnInit, OnDestroy {
       this.resolution = newResolution;
       this.updateHexagons();
     } else {
-      this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+      this.addHexagonsToMap(
+        this.hexagonService.getCachedHexagons(this.resolution),
+      );
     }
   }
 
@@ -150,7 +167,10 @@ export class MapComponent implements OnInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
-      const hexagons = await this.hexagonService.convertPolygonsToHexagons(this.convertedData, this.resolution);
+      const hexagons = await this.hexagonService.convertPolygonsToHexagons(
+        this.convertedData,
+        this.resolution,
+      );
       this.addHexagonsToMap(hexagons);
     } catch (error) {
       console.error('Error updating hexagons:', error);

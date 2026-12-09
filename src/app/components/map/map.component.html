@@ -1,12 +1,17 @@
 <div class="map-container">
   <div id="map"></div>
-  <app-color-filter
-    *ngIf="!isLoading"
-    [colors]="colors"
-    (activeColorsChange)="onActiveColorsChange($event)"
-  />
-  <div *ngIf="!isLoading && totalCount" class="hex-counter">
-    {{ visibleCount }} / {{ totalCount }} hexagons
-  </div>
-  <div *ngIf="isLoading" class="loading">Loading...</div>
+  @if (!isLoading) {
+    <app-color-filter
+      [colors]="colors"
+      (activeColorsChange)="onActiveColorsChange($event)"
+    />
+  }
+  @if (!isLoading && totalCount) {
+    <div class="hex-counter">
+      {{ visibleCount }} / {{ totalCount }} hexagons
+    </div>
+  }
+  @if (isLoading) {
+    <div class="loading">Loading...</div>
+  }
 </div>
