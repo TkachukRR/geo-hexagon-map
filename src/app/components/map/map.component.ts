@@ -19,8 +19,8 @@ import { ColorFilterComponent } from '../color-filter/color-filter.component';
   selector: 'app-map',
   imports: [ColorFilterComponent],
   templateUrl: './map.component.html',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './map.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
@@ -89,9 +89,7 @@ export class MapComponent implements OnInit, OnDestroy {
       .loadData()
       .then((data: FeatureModel[]) => {
         this.convertedData = data;
-        const colors = [
-          ...new Set(data.map((f) => '#' + f.properties.COLOR_HEX)),
-        ];
+        const colors = [...new Set(data.map(f => '#' + f.properties.COLOR_HEX))];
         this.colors.set(colors);
         this.activeColors = new Set(colors);
         this.updateHexagons();
@@ -103,9 +101,7 @@ export class MapComponent implements OnInit, OnDestroy {
 
   onActiveColorsChange(activeColors: Set<string>): void {
     this.activeColors = activeColors;
-    this.addHexagonsToMap(
-      this.hexagonService.getCachedHexagons(this.resolution),
-    );
+    this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
   }
 
   private addHexagonsToMap(hexagons: HexagonModel[]): void {
@@ -115,7 +111,7 @@ export class MapComponent implements OnInit, OnDestroy {
     this.totalCount.set(hexagons.length);
     this.visibleCount.set(visible.length);
 
-    visible.forEach((hex) => {
+    visible.forEach(hex => {
       L.polygon(hex.coordinates, {
         color: hex.color,
         fillOpacity: this.hexagonOpacity,
@@ -123,7 +119,7 @@ export class MapComponent implements OnInit, OnDestroy {
       })
         .bindTooltip(
           `<b>Region:</b> ${hex.regionId}<br><b>H3:</b> ${hex.h3Index}<br><b>Res:</b> ${this.resolution}<br><b>Color:</b> ${hex.color}`,
-          { sticky: true },
+          { sticky: true }
         )
         .addTo(this.hexagonLayer);
     });
@@ -132,11 +128,9 @@ export class MapComponent implements OnInit, OnDestroy {
   private filterVisibleHexagons(hexagons: HexagonModel[]): HexagonModel[] {
     const bounds = this.map.getBounds();
     return hexagons.filter(
-      (hex) =>
+      hex =>
         this.activeColors.has(hex.color) &&
-        hex.coordinates.some((coord) =>
-          bounds.contains(coord as L.LatLngExpression),
-        ),
+        hex.coordinates.some(coord => bounds.contains(coord as L.LatLngExpression))
     );
   }
 
@@ -148,9 +142,7 @@ export class MapComponent implements OnInit, OnDestroy {
       this.resolution = newResolution;
       this.updateHexagons();
     } else {
-      this.addHexagonsToMap(
-        this.hexagonService.getCachedHexagons(this.resolution),
-      );
+      this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
     }
   }
 
@@ -174,7 +166,7 @@ export class MapComponent implements OnInit, OnDestroy {
     try {
       const hexagons = await this.hexagonService.convertPolygonsToHexagons(
         this.convertedData,
-        this.resolution,
+        this.resolution
       );
       this.addHexagonsToMap(hexagons);
     } catch (error) {

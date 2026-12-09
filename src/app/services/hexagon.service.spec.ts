@@ -1,9 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-} from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { cellToBoundary, getResolution, isValidCell } from 'h3-js';
 import { HexagonService } from './hexagon.service';
 import { DATA_URL } from '../constants/url-data.constant';
@@ -75,19 +72,14 @@ describe('HexagonService', () => {
   it('loadData returns an empty list when the request fails', async () => {
     vi.spyOn(console, 'error').mockReturnValue(undefined);
     const promise = service.loadData();
-    httpMock
-      .expectOne(DATA_URL)
-      .flush('boom', { status: 500, statusText: 'Server Error' });
+    httpMock.expectOne(DATA_URL).flush('boom', { status: 500, statusText: 'Server Error' });
 
     expect(await promise).toEqual([]);
     expect(console.error).toHaveBeenCalled();
   });
 
   it('convertPolygonsToHexagons builds valid H3 cells with the feature color and region id', async () => {
-    const hexagons = await service.convertPolygonsToHexagons(
-      [makeFeature('00ff00', 7)],
-      4,
-    );
+    const hexagons = await service.convertPolygonsToHexagons([makeFeature('00ff00', 7)], 4);
 
     expect(hexagons.length).toBeGreaterThan(0);
     for (const hex of hexagons) {
@@ -97,9 +89,7 @@ describe('HexagonService', () => {
       expect(hex.regionId).toBe(7);
       // Boundary is returned as [lng, lat] pairs; the service swaps them to [lat, lng] for Leaflet.
       expect(hex.coordinates).toEqual(
-        cellToBoundary(hex.h3Index, true).map(
-          ([lng, lat]) => [lat, lng] as [number, number],
-        ),
+        cellToBoundary(hex.h3Index, true).map(([lng, lat]) => [lat, lng] as [number, number])
       );
     }
   });
@@ -107,14 +97,8 @@ describe('HexagonService', () => {
   it('caches hexagons per resolution', async () => {
     expect(service.getCachedHexagons(3)).toEqual([]);
 
-    const first = await service.convertPolygonsToHexagons(
-      [makeFeature('0000ff', 1)],
-      3,
-    );
-    const second = await service.convertPolygonsToHexagons(
-      [makeFeature('ff00ff', 2)],
-      3,
-    );
+    const first = await service.convertPolygonsToHexagons([makeFeature('0000ff', 1)], 3);
+    const second = await service.convertPolygonsToHexagons([makeFeature('ff00ff', 2)], 3);
 
     expect(second).toBe(first);
     expect(service.getCachedHexagons(3)).toBe(first);

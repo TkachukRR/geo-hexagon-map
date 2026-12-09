@@ -1,5 +1,5 @@
-import { FeatureGeometry } from "./feature-geometry.model";
-import { FeatureProperties } from "./feature-properties.model";
+import { FeatureGeometry } from './feature-geometry.model';
+import { FeatureProperties } from './feature-properties.model';
 
 export interface FeatureModel {
   geometry: FeatureGeometry;

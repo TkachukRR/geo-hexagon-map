@@ -1,0 +1,56 @@
+# Dependabot version updates. Grouped and monthly to keep PR noise and
+# Netlify production deploys low.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      angular:
+        patterns:
+          - '@angular/*'
+          - '@angular-eslint/*'
+      lint-and-format:
+        patterns:
+          - 'eslint'
+          - '@eslint/*'
+          - 'typescript-eslint'
+          - '@typescript-eslint/*'
+          - 'eslint-config-prettier'
+          - 'prettier'
+      dev-tooling:
+        dependency-type: development
+        # Angular packages must move together (compiler-cli and build pin the
+        # exact runtime version), and lint packages have their own group.
+        exclude-patterns:
+          - '@angular/*'
+          - '@angular-eslint/*'
+          - 'eslint'
+          - '@eslint/*'
+          - 'typescript-eslint'
+          - '@typescript-eslint/*'
+          - 'eslint-config-prettier'
+          - 'prettier'
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # TypeScript majors must follow Angular's supported range.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - '*'

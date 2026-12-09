@@ -39,8 +39,18 @@ npm ci           # Node 24, see .nvmrc
 npm start        # ng serve, then open http://localhost:4200/
 npm run build    # production build
 npm test         # unit tests (Vitest, watch mode)
-npx ng test --watch=false   # single run, as in CI
+npm test -- --watch=false --coverage   # single run with coverage, as in CI
+npm run lint     # ESLint (flat config, angular-eslint)
+npm run format   # Prettier
 ```
+
+## Quality and CI
+
+- **CI** (one job, `.github/workflows/ci.yml`): gitleaks secret scan, commitlint, ESLint, Prettier, Vitest with coverage, production build with a size budget.
+- **Git hooks** (husky): lint-staged on commit, Conventional Commits on the commit message, no direct push to `master`.
+- **Dependabot**: monthly grouped updates for npm and GitHub Actions.
+- **Independent audits**: read-only reviews by Kilo Code and GitHub Copilot of a PR or of the whole repository, see [scripts/agents/README.md](scripts/agents/README.md).
+- Rules for coding agents: [AGENTS.md](AGENTS.md).
 
 ## Project structure
 
