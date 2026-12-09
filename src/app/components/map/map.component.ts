@@ -9,11 +9,10 @@ import { HexagonModel } from '../../models/hexagon.model';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
 
 @Component({
-  selector: 'app-map',
-  standalone: true,
-  imports: [NgIf, ColorFilterComponent],
-  templateUrl: './map.component.html',
-  styleUrls: ['./map.component.scss']
+    selector: 'app-map',
+    imports: [NgIf, ColorFilterComponent],
+    templateUrl: './map.component.html',
+    styleUrls: ['./map.component.scss']
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
