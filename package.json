@@ -11,7 +11,9 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"src/**/*.{ts,html,scss,json}\" \"*.{json,mjs}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,scss,json}\" \"*.{json,mjs}\"",
-    "prepare": "husky"
+    "prepare": "husky",
+    "audit:a11y": "npx --yes pa11y-ci@5.0.0 --config .pa11yci.cjs",
+    "audit:lighthouse": "lhci autorun"
   },
   "private": true,
   "dependencies": {
@@ -37,6 +39,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
+    "@lhci/cli": "^0.16.1",
     "@types/proj4": "^2.5.5",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",

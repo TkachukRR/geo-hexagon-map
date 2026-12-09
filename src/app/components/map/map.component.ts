@@ -14,6 +14,7 @@ import { debounceTime, takeUntil } from 'rxjs/operators';
 import { FeatureModel } from '../../models/feature.model';
 import { HexagonModel } from '../../models/hexagon.model';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
+import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from '../../utils/hexagon-view';
 
 @Component({
   selector: 'app-map',
@@ -89,7 +90,7 @@ export class MapComponent implements OnInit, OnDestroy {
       .loadData()
       .then((data: FeatureModel[]) => {
         this.convertedData = data;
-        const colors = [...new Set(data.map(f => '#' + f.properties.COLOR_HEX))];
+        const colors = uniqueColors(data);
         this.colors.set(colors);
         this.activeColors = new Set(colors);
         this.updateHexagons();
@@ -107,7 +108,10 @@ export class MapComponent implements OnInit, OnDestroy {
   private addHexagonsToMap(hexagons: HexagonModel[]): void {
     this.hexagonLayer.clearLayers();
 
-    const visible = this.filterVisibleHexagons(hexagons);
+    const bounds = this.map.getBounds();
+    const visible = filterVisibleHexagons(hexagons, this.activeColors, vertex =>
+      bounds.contains(vertex)
+    );
     this.totalCount.set(hexagons.length);
     this.visibleCount.set(visible.length);
 
@@ -125,38 +129,15 @@ export class MapComponent implements OnInit, OnDestroy {
     });
   }
 
-  private filterVisibleHexagons(hexagons: HexagonModel[]): HexagonModel[] {
-    const bounds = this.map.getBounds();
-    return hexagons.filter(
-      hex =>
-        this.activeColors.has(hex.color) &&
-        hex.coordinates.some(coord => bounds.contains(coord as L.LatLngExpression))
-    );
-  }
-
   private adjustHexagonResolution(): void {
     const zoomLevel = this.map.getZoom();
-    const newResolution = this.getResolutionForZoom(zoomLevel);
+    const newResolution = resolutionForZoom(zoomLevel);
 
     if (newResolution !== this.resolution) {
       this.resolution = newResolution;
       this.updateHexagons();
     } else {
       this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
-    }
-  }
-
-  private getResolutionForZoom(zoom: number): number {
-    if (zoom < 5) {
-      return 2;
-    } else if (zoom < 7) {
-      return 3;
-    } else if (zoom < 9) {
-      return 4;
-    } else if (zoom < 11) {
-      return 5;
-    } else {
-      return 6;
     }
   }
 

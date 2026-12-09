@@ -77,7 +77,13 @@
             "tsConfig": "tsconfig.spec.json",
             "reporters": ["default"],
             "coverageReporters": ["text-summary", "html", "lcov"],
-            "buildTarget": "geo-hexagon-map:build:development"
+            "buildTarget": "geo-hexagon-map:build:development",
+            "coverageThresholds": {
+              "statements": 90,
+              "branches": 90,
+              "functions": 90,
+              "lines": 90
+            }
           }
         }
       }

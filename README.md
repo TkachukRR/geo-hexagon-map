@@ -46,7 +46,9 @@ npm run format   # Prettier
 
 ## Quality and CI
 
-- **CI** (one job, `.github/workflows/ci.yml`): gitleaks secret scan, commitlint, ESLint, Prettier, Vitest with coverage, production build with a size budget.
+- **CI** (one job, `.github/workflows/ci.yml`): gitleaks secret scan, commitlint, ESLint, Prettier, Vitest with a 90% coverage threshold, production build with a size budget.
+- **Quality audits** on pull requests (`.github/workflows/quality.yml`): Lighthouse (`npm run audit:lighthouse`) and pa11y with axe and HTML_CodeSniffer, WCAG 2.2 AA (`npm run audit:a11y`, needs the build served on port 8080).
+- **Tests**: zoom-to-resolution mapping, color filtering, H3 conversion and its per-resolution cache, reprojection, and the map component with a stubbed data service.
 - **Git hooks** (husky): lint-staged on commit, Conventional Commits on the commit message, no direct push to `master`.
 - **Dependabot**: monthly grouped updates for npm and GitHub Actions.
 - **Independent audits**: read-only reviews by Kilo Code and GitHub Copilot of a PR or of the whole repository, see [scripts/agents/README.md](scripts/agents/README.md).
@@ -59,6 +61,7 @@ src/app/
 ├── components/map/            # Leaflet map that renders the hexagons
 ├── components/color-filter/   # filter hexagons by color
 ├── services/hexagon.service.ts  # loads the data, reprojects EPSG:3857 → 4326, converts to H3 cells (+ unit tests)
+├── utils/hexagon-view.ts      # zoom → H3 resolution, color list, visible-hexagon filter (+ unit tests)
 ├── models/                    # GeoJSON feature and hexagon models
 └── constants/url-data.constant.ts  # data source URL
 ```

@@ -1,7 +1,7 @@
 :root {
   --font-family: 'Inter', system-ui, sans-serif;
 
-  --panel-bg: rgba(255, 255, 255, 0.92);
+  --panel-bg: #fff;
   --panel-radius: 6px;
   --panel-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
   --panel-padding: 8px;
@@ -19,4 +19,15 @@
 body {
   margin: 0;
   font-family: var(--font-family);
+}
+
+// Leaflet controls: opaque background and darker links so the text keeps
+// WCAG AA contrast over any map tile or hexagon color.
+.leaflet-container .leaflet-control-attribution.leaflet-control {
+  background: #fff;
+  color: var(--text-primary);
+
+  a {
+    color: #005a80;
+  }
 }
