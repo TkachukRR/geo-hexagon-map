@@ -92,6 +92,7 @@ describe('MapComponent', () => {
     fixture.destroy();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+    history.replaceState(null, '', '/');
   });
 
   async function render(): Promise<void> {
@@ -192,6 +193,39 @@ describe('MapComponent', () => {
 
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
     expect(service.getHexagons).not.toHaveBeenCalled();
+  });
+
+  it('opens the view from the address bar: zoom, center and switched-off colors', async () => {
+    history.replaceState(null, '', '/?z=8&c=22.6,41.1&hide=FF0000');
+    fixture.destroy();
+    fixture = TestBed.createComponent(MapComponent);
+    const mapElement = fixture.nativeElement.querySelector('#map') as HTMLElement;
+    Object.defineProperty(mapElement, 'clientWidth', { value: 800 });
+    Object.defineProperty(mapElement, 'clientHeight', { value: 600 });
+    await render();
+
+    const map = fixture.componentInstance.map;
+    expect(map.getZoom()).toBe(8);
+    expect(map.getCenter()).toMatchObject({ lat: 22.6, lng: 41.1 });
+    expect(service.loadData).toHaveBeenCalledWith(4, expect.any(Function));
+    // Red is off: only the green hexagon is drawn.
+    expect(text('.hex-counter')).toBe('1 / 3 hexagons');
+    const items = fixture.debugElement.queryAll(By.css('.color-filter__item'));
+    expect(items.map(item => item.nativeElement.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+    ]);
+  });
+
+  it('writes zoom, center and switched-off colors to the address bar', async () => {
+    await render();
+
+    fixture.debugElement.queryAll(By.css('.color-filter__item'))[1].nativeElement.click();
+    expect(location.search).toBe('?z=6&c=22.5000,41.0000&hide=00FF00');
+
+    fixture.componentInstance.map.setView([23, 42], 7, { animate: false });
+    await settle();
+    expect(location.search).toBe('?z=7&c=23.0000,42.0000&hide=00FF00');
   });
 
   it('keeps an empty map when loading fails', async () => {

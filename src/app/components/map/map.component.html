@@ -1,7 +1,11 @@
 <div class="map-container">
   <div id="map"></div>
   @if (colors().length) {
-    <app-color-filter [colors]="colors()" (activeColorsChange)="onActiveColorsChange($event)" />
+    <app-color-filter
+      [colors]="colors()"
+      [initiallyHidden]="initiallyHidden"
+      (activeColorsChange)="onActiveColorsChange($event)"
+    />
   }
   @if (totalCount()) {
     <div class="hex-counter">{{ visibleCount() }} / {{ totalCount() }} hexagons</div>
