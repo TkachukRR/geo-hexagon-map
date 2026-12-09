@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -25,5 +25,5 @@ jobs:
       - name: Build
         run: npx ng build
 
-      - name: Unit tests (headless Chrome)
-        run: npx ng test --watch=false --browsers=ChromeHeadlessCI
+      - name: Unit tests (Vitest)
+        run: npx ng test --watch=false

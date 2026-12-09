@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import proj4 from 'proj4';
@@ -16,7 +16,7 @@ export class HexagonService {
   private hexagonCache: { [key: number]: HexagonModel[] } = {};
   private readonly DATA_URL = DATA_URL;
 
-  constructor(private http: HttpClient) {}
+  private readonly http = inject(HttpClient);
 
   async loadData(): Promise<FeatureModel[]> {
     try {

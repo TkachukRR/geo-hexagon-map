@@ -1,17 +1,17 @@
 <div class="map-container">
   <div id="map"></div>
-  @if (!isLoading) {
+  @if (colors().length) {
     <app-color-filter
-      [colors]="colors"
+      [colors]="colors()"
       (activeColorsChange)="onActiveColorsChange($event)"
     />
   }
-  @if (!isLoading && totalCount) {
+  @if (!isLoading() && totalCount()) {
     <div class="hex-counter">
-      {{ visibleCount }} / {{ totalCount }} hexagons
+      {{ visibleCount() }} / {{ totalCount() }} hexagons
     </div>
   }
-  @if (isLoading) {
+  @if (isLoading()) {
     <div class="loading">Loading...</div>
   }
 </div>

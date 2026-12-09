@@ -73,7 +73,7 @@ describe('HexagonService', () => {
   });
 
   it('loadData returns an empty list when the request fails', async () => {
-    spyOn(console, 'error');
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
     const promise = service.loadData();
     httpMock
       .expectOne(DATA_URL)
@@ -91,7 +91,7 @@ describe('HexagonService', () => {
 
     expect(hexagons.length).toBeGreaterThan(0);
     for (const hex of hexagons) {
-      expect(isValidCell(hex.h3Index)).toBeTrue();
+      expect(isValidCell(hex.h3Index)).toBe(true);
       expect(getResolution(hex.h3Index)).toBe(4);
       expect(hex.color).toBe('#00ff00');
       expect(hex.regionId).toBe(7);

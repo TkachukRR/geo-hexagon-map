@@ -1,9 +1,10 @@
 import {
-  ChangeDetectorRef,
+  ChangeDetectionStrategy,
   Component,
   OnDestroy,
   OnInit,
-  ChangeDetectionStrategy,
+  inject,
+  signal,
 } from '@angular/core';
 import { HexagonService } from '../../services/hexagon.service';
 
@@ -18,29 +19,26 @@ import { ColorFilterComponent } from '../color-filter/color-filter.component';
   selector: 'app-map',
   imports: [ColorFilterComponent],
   templateUrl: './map.component.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrls: ['./map.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './map.component.scss',
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
   private convertedData: FeatureModel[] = [];
   private hexagonLayer!: L.LayerGroup;
   private renderer!: L.Canvas;
-  colors: string[] = [];
+  readonly colors = signal<string[]>([]);
   private activeColors = new Set<string>();
   private resolution = 3;
   private hexagonOpacity = 0.5;
   private isZooming = false;
   private readonly destroy$ = new Subject<void>();
   private readonly moveEnd$ = new Subject<void>();
-  public isLoading = false;
-  public visibleCount = 0;
-  public totalCount = 0;
+  readonly isLoading = signal(false);
+  readonly visibleCount = signal(0);
+  readonly totalCount = signal(0);
 
-  constructor(
-    private hexagonService: HexagonService,
-    private cdr: ChangeDetectorRef,
-  ) {}
+  private readonly hexagonService = inject(HexagonService);
 
   ngOnInit(): void {
     this.initMap();
@@ -86,19 +84,20 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   private loadData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     this.hexagonService
       .loadData()
       .then((data: FeatureModel[]) => {
         this.convertedData = data;
-        this.colors = [
+        const colors = [
           ...new Set(data.map((f) => '#' + f.properties.COLOR_HEX)),
         ];
-        this.activeColors = new Set(this.colors);
+        this.colors.set(colors);
+        this.activeColors = new Set(colors);
         this.updateHexagons();
       })
       .finally(() => {
-        this.isLoading = false;
+        this.isLoading.set(false);
       });
   }
 
@@ -113,8 +112,8 @@ export class MapComponent implements OnInit, OnDestroy {
     this.hexagonLayer.clearLayers();
 
     const visible = this.filterVisibleHexagons(hexagons);
-    this.totalCount = hexagons.length;
-    this.visibleCount = visible.length;
+    this.totalCount.set(hexagons.length);
+    this.visibleCount.set(visible.length);
 
     visible.forEach((hex) => {
       L.polygon(hex.coordinates, {
@@ -170,8 +169,7 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   private async updateHexagons(): Promise<void> {
-    this.isLoading = true;
-    this.cdr.detectChanges();
+    this.isLoading.set(true);
 
     try {
       const hexagons = await this.hexagonService.convertPolygonsToHexagons(
@@ -182,7 +180,7 @@ export class MapComponent implements OnInit, OnDestroy {
     } catch (error) {
       console.error('Error updating hexagons:', error);
     } finally {
-      this.isLoading = false;
+      this.isLoading.set(false);
     }
   }
 }
