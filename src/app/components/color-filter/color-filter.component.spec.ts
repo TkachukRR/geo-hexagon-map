@@ -70,4 +70,22 @@ describe('ColorFilterComponent', () => {
     expect(swatch.nativeElement.getAttribute('aria-pressed')).toBe('false');
     expect(emitted.pop()!.has('#aa0000')).toBe(false);
   });
+
+  it('shows the number of hexagons in view under each swatch', () => {
+    fixture.componentRef.setInput(
+      'counts',
+      new Map([
+        ['#aa0000', 12],
+        ['#0000cc', 3],
+      ])
+    );
+    fixture.detectChanges();
+
+    const items = fixture.debugElement.queryAll(By.css('.color-filter__item'));
+    const counts = items.map(item => item.nativeElement.textContent.trim());
+    expect(counts).toEqual(['12', '0', '3']);
+    expect(items[0].nativeElement.getAttribute('aria-label')).toBe(
+      'Show regions of color #aa0000, 12 hexagons in view'
+    );
+  });
 });

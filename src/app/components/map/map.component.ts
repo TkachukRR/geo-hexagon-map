@@ -14,7 +14,7 @@ import { debounceTime, takeUntil } from 'rxjs/operators';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
 import { HexagonModel } from '../../models/hexagon.model';
 import { RegionModel } from '../../models/region.model';
-import { filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
+import { countByColor, filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
 
 @Component({
   selector: 'app-map',
@@ -25,7 +25,11 @@ import { filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-vi
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
-  private hexagonLayer!: L.LayerGroup;
+  private hexagonLayer!: L.FeatureGroup;
+  /** One tooltip for the whole layer, filled on hover, instead of one per hexagon. */
+  private readonly tooltip = L.tooltip({ sticky: true });
+  /** The hexagon behind each drawn polygon, for the tooltip. */
+  private hexagonOf = new WeakMap<L.Layer, HexagonModel>();
   private renderer!: L.Canvas;
   readonly colors = signal<string[]>([]);
   private activeColors = new Set<string>();
@@ -45,6 +49,8 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly isComputing = signal(false);
   readonly visibleCount = signal(0);
   readonly totalCount = signal(0);
+  /** Hexagons in view per color, whether the color is active or not. */
+  readonly countsInView = signal<ReadonlyMap<string, number>>(new Map());
 
   private readonly hexagonService = inject(HexagonService);
 
@@ -68,7 +74,9 @@ export class MapComponent implements OnInit, OnDestroy {
     }).addTo(this.map);
 
     this.renderer = L.canvas();
-    this.hexagonLayer = L.layerGroup().addTo(this.map);
+    this.hexagonLayer = L.featureGroup().addTo(this.map);
+    this.hexagonLayer.on('mousemove', event => this.showTooltip(event as L.LeafletMouseEvent));
+    this.hexagonLayer.on('mouseout', () => this.map.closeTooltip(this.tooltip));
 
     this.moveEnd$
       .pipe(debounceTime(150), takeUntil(this.destroy$))
@@ -124,26 +132,51 @@ export class MapComponent implements OnInit, OnDestroy {
   private renderHexagons(): void {
     const hexagons = this.hexagons;
     this.hexagonLayer.clearLayers();
+    this.map.closeTooltip(this.tooltip);
+    this.hexagonOf = new WeakMap();
 
     const bounds = this.map.getBounds();
-    const visible = filterVisibleHexagons(hexagons, this.activeColors, vertex =>
-      bounds.contains(vertex)
-    );
+    const allColors = new Set(this.colors());
+    const inView = filterVisibleHexagons(hexagons, allColors, vertex => bounds.contains(vertex));
+    const visible = inView.filter(hex => this.activeColors.has(hex.color));
+    this.countsInView.set(countByColor(inView));
     this.totalCount.set(hexagons.length);
     this.visibleCount.set(visible.length);
 
     visible.forEach(hex => {
-      L.polygon(hex.coordinates, {
+      const polygon = L.polygon(hex.coordinates, {
         color: hex.color,
         fillOpacity: this.hexagonOpacity,
         renderer: this.renderer,
-      })
-        .bindTooltip(
-          `<b>Region:</b> ${hex.regionId}<br><b>H3:</b> ${hex.h3Index}<br><b>Res:</b> ${this.resolution}<br><b>Color:</b> ${hex.color}`,
-          { sticky: true }
-        )
-        .addTo(this.hexagonLayer);
+      }).addTo(this.hexagonLayer);
+      this.hexagonOf.set(polygon, hex);
     });
+  }
+
+  /** Moves the shared tooltip to the cursor and fills it with the hovered hexagon. */
+  private showTooltip(event: L.LeafletMouseEvent): void {
+    const hex = this.hexagonOf.get(event.propagatedFrom as L.Layer);
+    if (!hex) return;
+    this.tooltip.setLatLng(event.latlng).setContent(this.tooltipContent(hex));
+    if (!this.map.hasLayer(this.tooltip)) this.map.openTooltip(this.tooltip);
+  }
+
+  /** Built from DOM nodes, not an HTML string, because the values come from the data. */
+  private tooltipContent(hex: HexagonModel): HTMLElement {
+    const content = document.createElement('div');
+    const rows: [string, string][] = [
+      ['Region', String(hex.regionId)],
+      ['H3', hex.h3Index],
+      ['Res', String(this.resolution)],
+      ['Color', hex.color],
+    ];
+    rows.forEach(([label, value], index) => {
+      if (index) content.append(document.createElement('br'));
+      const term = document.createElement('b');
+      term.textContent = `${label}:`;
+      content.append(term, ` ${value}`);
+    });
+    return content;
   }
 
   private async adjustHexagonResolution(): Promise<void> {

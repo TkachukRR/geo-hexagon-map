@@ -8,6 +8,8 @@ import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from 
 })
 export class ColorFilterComponent {
   readonly colors = input<string[]>([]);
+  /** Hexagons in view per color, shown under each swatch. */
+  readonly counts = input<ReadonlyMap<string, number>>(new Map());
   readonly activeColorsChange = output<Set<string>>();
 
   /**
