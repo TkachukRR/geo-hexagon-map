@@ -11,10 +11,10 @@ import { HexagonService } from '../../services/hexagon.service';
 import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
-import { FeatureModel } from '../../models/feature.model';
-import { HexagonModel } from '../../models/hexagon.model';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
-import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from '../../utils/hexagon-view';
+import { HexagonModel } from '../../models/hexagon.model';
+import { RegionModel } from '../../models/region.model';
+import { filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
 
 @Component({
   selector: 'app-map',
@@ -25,7 +25,6 @@ import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from '../../ut
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
-  private convertedData: FeatureModel[] = [];
   private hexagonLayer!: L.LayerGroup;
   private renderer!: L.Canvas;
   readonly colors = signal<string[]>([]);
@@ -35,7 +34,13 @@ export class MapComponent implements OnInit, OnDestroy {
   private isZooming = false;
   private readonly destroy$ = new Subject<void>();
   private readonly moveEnd$ = new Subject<void>();
+  /** Hexagons of the current resolution: grows region by region while the data streams in. */
+  private hexagons: HexagonModel[] = [];
   readonly isLoading = signal(false);
+  /** Regions received so far, shown while loading. */
+  readonly loadedRegions = signal(0);
+  /** True while the worker computes a resolution that is not cached yet. */
+  readonly isComputing = signal(false);
   readonly visibleCount = signal(0);
   readonly totalCount = signal(0);
 
@@ -65,7 +70,7 @@ export class MapComponent implements OnInit, OnDestroy {
 
     this.moveEnd$
       .pipe(debounceTime(150), takeUntil(this.destroy$))
-      .subscribe(() => this.updateHexagons());
+      .subscribe(() => this.renderHexagons());
 
     this.map.on('zoomstart', () => {
       this.isZooming = true;
@@ -86,26 +91,32 @@ export class MapComponent implements OnInit, OnDestroy {
 
   private loadData(): void {
     this.isLoading.set(true);
+    const resolution = this.resolution;
     this.hexagonService
-      .loadData()
-      .then((data: FeatureModel[]) => {
-        this.convertedData = data;
-        const colors = uniqueColors(data);
-        this.colors.set(colors);
-        this.activeColors = new Set(colors);
-        this.updateHexagons();
-      })
-      .finally(() => {
-        this.isLoading.set(false);
-      });
+      .loadData(resolution, (region, hexagons) => this.addRegion(region, hexagons, resolution))
+      .finally(() => this.isLoading.set(false));
+  }
+
+  /** Shows a region as soon as the worker has converted it, without waiting for the rest. */
+  private addRegion(region: RegionModel, hexagons: HexagonModel[], resolution: number): void {
+    this.loadedRegions.update(count => count + 1);
+    if (!this.colors().includes(region.color)) {
+      this.colors.update(colors => [...colors, region.color]);
+      this.activeColors.add(region.color);
+    }
+    if (resolution !== this.resolution) return;
+    this.hexagons = [...this.hexagons, ...hexagons];
+    this.renderHexagons();
   }
 
   onActiveColorsChange(activeColors: Set<string>): void {
     this.activeColors = activeColors;
-    this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+    this.renderHexagons();
   }
 
-  private addHexagonsToMap(hexagons: HexagonModel[]): void {
+  /** Draws the hexagons that are in view and of an active color. */
+  private renderHexagons(): void {
+    const hexagons = this.hexagons;
     this.hexagonLayer.clearLayers();
 
     const bounds = this.map.getBounds();
@@ -129,31 +140,19 @@ export class MapComponent implements OnInit, OnDestroy {
     });
   }
 
-  private adjustHexagonResolution(): void {
-    const zoomLevel = this.map.getZoom();
-    const newResolution = resolutionForZoom(zoomLevel);
-
-    if (newResolution !== this.resolution) {
-      this.resolution = newResolution;
-      this.updateHexagons();
-    } else {
-      this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+  private async adjustHexagonResolution(): Promise<void> {
+    const resolution = resolutionForZoom(this.map.getZoom());
+    if (resolution === this.resolution) {
+      this.renderHexagons();
+      return;
     }
-  }
-
-  private async updateHexagons(): Promise<void> {
-    this.isLoading.set(true);
-
-    try {
-      const hexagons = await this.hexagonService.convertPolygonsToHexagons(
-        this.convertedData,
-        this.resolution
-      );
-      this.addHexagonsToMap(hexagons);
-    } catch (error) {
-      console.error('Error updating hexagons:', error);
-    } finally {
-      this.isLoading.set(false);
-    }
+    this.resolution = resolution;
+    this.isComputing.set(true);
+    const hexagons = await this.hexagonService.getHexagons(resolution);
+    // A later zoom may have changed the resolution while this one was computed.
+    if (resolution !== this.resolution) return;
+    this.hexagons = hexagons;
+    this.isComputing.set(false);
+    this.renderHexagons();
   }
 }

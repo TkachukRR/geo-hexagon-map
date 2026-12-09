@@ -1,21 +1,8 @@
-import { FeatureModel } from '../models/feature.model';
 import { HexagonModel } from '../models/hexagon.model';
-import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from './hexagon-view';
+import { filterVisibleHexagons, resolutionForZoom } from './hexagon-view';
 
 function hex(color: string, coordinates: [number, number][]): HexagonModel {
   return { color, coordinates, h3Index: `h-${color}`, regionId: 1 };
-}
-
-function feature(colorHex: string, id: number): FeatureModel {
-  return {
-    type: 'Feature',
-    properties: { COLOR_HEX: colorHex, ID: id },
-    geometry: {
-      type: 'MultiPolygon',
-      crs: { type: 'name', properties: { name: 'EPSG:4326' } },
-      coordinates: [],
-    },
-  };
 }
 
 describe('resolutionForZoom', () => {
@@ -37,17 +24,6 @@ describe('resolutionForZoom', () => {
   it('never makes hexagons bigger when zooming in', () => {
     const resolutions = Array.from({ length: 19 }, (_, zoom) => resolutionForZoom(zoom));
     expect(resolutions).toEqual([...resolutions].sort((a, b) => a - b));
-  });
-});
-
-describe('uniqueColors', () => {
-  it('returns each color once, with "#", in order of first appearance', () => {
-    const features = [feature('ff0000', 1), feature('00ff00', 2), feature('ff0000', 3)];
-    expect(uniqueColors(features)).toEqual(['#ff0000', '#00ff00']);
-  });
-
-  it('returns an empty list for no features', () => {
-    expect(uniqueColors([])).toEqual([]);
   });
 });
 

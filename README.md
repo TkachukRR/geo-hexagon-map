@@ -10,9 +10,9 @@ An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid
 
 ## Features
 
-- **Coordinate conversion.** Source data in EPSG:3857 is converted to EPSG:4326 with [proj4js](https://proj4js.org).
-- **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6).
-- **Per-resolution cache.** Hexagons for each resolution are computed once and reused.
+- **Data as from an API, processed off the main thread.** The raw GeoJSON is streamed in a Web Worker; each region is drawn as soon as it has arrived, before the rest of the response. See [How the data is processed](#how-the-data-is-processed).
+- **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6); each resolution is computed on first use.
+- **Two-level cache.** Hexagons per resolution in memory, H3 cells in IndexedDB keyed by a fingerprint of the response, so a repeat visit skips the computation.
 - **Hexagon coloring.** Each hexagon takes the `COLOR_HEX` of its GeoJSON feature.
 - **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
 - **Layer filter.** Turn regions on or off by color, with All / None controls.
@@ -29,8 +29,7 @@ An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid
 | [RxJS](https://rxjs.dev) | 7.8 | Debounced map events |
 | [Leaflet](https://leafletjs.com) | 1.9 | Interactive map rendering |
 | [h3-js](https://h3geo.org) | 4.1 | Hexagonal hierarchical grid |
-| [geojson2h3](https://github.com/uber/geojson2h3) | 1.2 | GeoJSON polygon to H3 index conversion |
-| [proj4](https://proj4js.org) | 2.12 | Coordinate transformation (EPSG:3857 to EPSG:4326) |
+| [geojson2h3](https://github.com/uber/geojson2h3) | 1.3 | GeoJSON polygon to H3 index conversion (in the Web Worker) |
 
 ## Getting started
 
@@ -58,19 +57,47 @@ npm run format   # Prettier
 
 ```
 src/app/
-├── components/map/            # Leaflet map that renders the hexagons
-├── components/color-filter/   # filter hexagons by color
-├── services/hexagon.service.ts  # loads the data, reprojects EPSG:3857 → 4326, converts to H3 cells (+ unit tests)
-├── utils/hexagon-view.ts      # zoom → H3 resolution, color list, visible-hexagon filter (+ unit tests)
-├── models/                    # GeoJSON feature and hexagon models
+├── components/map/              # Leaflet map: resolution per zoom, viewport culling, counter, status
+├── components/color-filter/     # filter hexagons by color
+├── services/hexagon.service.ts  # main-thread side of the worker: regions as they stream in, hexagons per resolution
+├── workers/
+│   ├── hexagon.worker.ts        # Web Worker entry: messages in, messages out
+│   ├── hexagon-engine.ts        # streaming, conversion and caching logic (testable without a worker)
+│   └── cell-cache.ts            # IndexedDB cache of H3 cells
+├── geo/
+│   ├── feature-stream.ts        # splits a streamed FeatureCollection into features; FNV-1a fingerprint
+│   ├── mercator.ts              # EPSG:3857 → EPSG:4326
+│   ├── simplify.ts              # Ramer–Douglas–Peucker polygon simplification
+│   └── hexagon-grid.ts          # polygon → H3 cells, children for the finest level, cells → hexagons
+├── utils/hexagon-view.ts        # zoom → H3 resolution, visible-hexagon filter
 └── constants/url-data.constant.ts  # data source URL
 ```
 
 ## Data
 
-The data is a GeoJSON `FeatureCollection` of `MultiPolygon` geometries in the EPSG:3857 projection. Each feature has a `COLOR_HEX` property, which sets the hexagon fill color.
+The source is a GeoJSON `FeatureCollection` of 13 `MultiPolygon` regions in EPSG:3857: 19 MB, about 491,000 points, 2.4 MB gzipped. Each feature has a `COLOR_HEX` property, which sets the hexagon color. It is loaded straight from [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test), the way an API response would be.
 
-Source: [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test)
+## How the data is processed
+
+Everything below runs in a Web Worker, so the map stays responsive.
+
+1. **Streaming.** The response body is read chunk by chunk. `FeatureStreamSplitter` cuts out each feature as soon as its closing brace arrives; only that feature goes through `JSON.parse`.
+2. **Per region.** The region is reprojected from Web Mercator, converted to H3 cells at the current resolution and sent to the map right away, so regions appear one by one.
+3. **Simplification.** Before polygon fill, borders are simplified (Ramer–Douglas–Peucker) with a tolerance of 1/8 of the hexagon edge. Detail far below the cell size does not change which cell centres are inside, but it is what makes polygon fill slow.
+4. **Finest level from the one above.** Resolution 6 is the children of resolution 5 (`cellToChildren`) instead of a polygon fill: milliseconds instead of seconds, and it differs from an exact fill only along region borders (under 1% of cells for this data).
+5. **On demand and cached.** Other resolutions are computed when the zoom needs them. The cells are stored in IndexedDB under an FNV-1a fingerprint of the response (`ETag` is not readable cross-origin here), so a repeat visit, or the same data from the server's HTTP cache, skips the computation. Changed data gets a new fingerprint and replaces the old entries.
+
+## Performance
+
+Measured on a local production build (Lighthouse mobile preset, Playwright for timings).
+
+| | Before | After |
+|---|---|---|
+| Polygon → H3 conversion | 1.5–6 s per resolution, on the main thread | 20–450 ms per resolution in a Web Worker, 0 on a repeat visit |
+| Map while converting | frozen | responsive, regions appear one by one |
+| Initial JS bundle | 684 kB | 319 kB (+ 229 kB worker, loaded in parallel) |
+| Lighthouse performance | 61 | 100 |
+| Total Blocking Time | ~10 s | 30 ms |
 
 ## License
 

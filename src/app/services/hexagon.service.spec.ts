@@ -1,107 +1,135 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { cellToBoundary, getResolution, isValidCell } from 'h3-js';
-import { HexagonService } from './hexagon.service';
+import { HexagonModel } from '../models/hexagon.model';
 import { DATA_URL } from '../constants/url-data.constant';
-import { FeatureModel } from '../models/feature.model';
+import { HEXAGON_WORKER, HexagonService, HexagonWorkerPort } from './hexagon.service';
+import { HexagonWorkerRequest, HexagonWorkerResponse } from '../workers/hexagon-worker.messages';
 
-/** A small square around lng 41, lat 22.5 (already in EPSG:4326). */
-function makeFeature(colorHex: string, id: number): FeatureModel {
-  return {
-    type: 'Feature',
-    properties: { COLOR_HEX: colorHex, ID: id },
-    geometry: {
-      type: 'MultiPolygon',
-      crs: { type: 'name', properties: { name: 'EPSG:4326' } },
-      coordinates: [
-        [
-          [
-            [40.5, 22],
-            [41.5, 22],
-            [41.5, 23],
-            [40.5, 23],
-            [40.5, 22],
-          ],
-        ],
-      ],
-    },
-  };
+class FakeWorker implements HexagonWorkerPort {
+  readonly sent: HexagonWorkerRequest[] = [];
+  onmessage: ((event: MessageEvent<HexagonWorkerResponse>) => void) | null = null;
+  terminate = vi.fn();
+
+  postMessage(message: HexagonWorkerRequest): void {
+    this.sent.push(message);
+  }
+
+  reply(data: HexagonWorkerResponse): void {
+    this.onmessage?.({ data } as MessageEvent<HexagonWorkerResponse>);
+  }
 }
+
+const hexagon = (h3Index: string, color = '#ff0000'): HexagonModel => ({
+  h3Index,
+  color,
+  regionId: 1,
+  coordinates: [[0, 0]],
+});
 
 describe('HexagonService', () => {
   let service: HexagonService;
-  let httpMock: HttpTestingController;
+  let worker: FakeWorker;
+  const flush = () => new Promise(resolve => setTimeout(resolve));
 
   beforeEach(() => {
+    worker = new FakeWorker();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [{ provide: HEXAGON_WORKER, useValue: () => worker }],
     });
     service = TestBed.inject(HexagonService);
-    httpMock = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => httpMock.verify());
+  it('asks the worker to load the source and reports each region as it arrives', async () => {
+    const onRegion = vi.fn();
+    const loaded = service.loadData(3, onRegion);
 
-  it('loadData converts coordinates from EPSG:3857 to EPSG:4326', async () => {
-    const promise = service.loadData();
-    const req = httpMock.expectOne(DATA_URL);
-    expect(req.request.method).toBe('GET');
-
-    // Web Mercator origin and a point at roughly lng 41 / lat 22.5
-    const feature = makeFeature('ff0000', 1);
-    feature.geometry.coordinates = [
-      [
-        [
-          [0, 0],
-          [4564099.3, 2571663.0],
-        ],
+    expect(worker.sent).toEqual([{ type: 'load', url: DATA_URL, resolution: 3 }]);
+    worker.reply({
+      type: 'region',
+      region: { id: 1, color: '#ff0000' },
+      resolution: 3,
+      hexagons: [hexagon('a')],
+    });
+    worker.reply({
+      type: 'region',
+      region: { id: 2, color: '#00ff00' },
+      resolution: 3,
+      hexagons: [hexagon('b')],
+    });
+    worker.reply({
+      type: 'loaded',
+      regions: [
+        { id: 1, color: '#ff0000' },
+        { id: 2, color: '#00ff00' },
       ],
-    ];
-    req.flush({ type: 'FeatureCollection', features: [feature] });
+    });
 
-    const [converted] = await promise;
-    const [origin, point] = converted.geometry.coordinates[0][0];
-    expect(origin[0]).toBeCloseTo(0, 6);
-    expect(origin[1]).toBeCloseTo(0, 6);
-    expect(point[0]).toBeCloseTo(41, 2);
-    expect(point[1]).toBeCloseTo(22.5, 2);
-    expect(converted.properties).toEqual(feature.properties);
+    expect(await loaded).toHaveLength(2);
+    expect(onRegion).toHaveBeenCalledTimes(2);
+    expect(onRegion).toHaveBeenNthCalledWith(1, { id: 1, color: '#ff0000' }, [hexagon('a')]);
   });
 
-  it('loadData returns an empty list when the request fails', async () => {
-    vi.spyOn(console, 'error').mockReturnValue(undefined);
-    const promise = service.loadData();
-    httpMock.expectOne(DATA_URL).flush('boom', { status: 500, statusText: 'Server Error' });
+  it('serves the load resolution from the streamed regions without asking the worker', async () => {
+    const loaded = service.loadData(3, () => undefined);
+    worker.reply({
+      type: 'region',
+      region: { id: 1, color: '#ff0000' },
+      resolution: 3,
+      hexagons: [hexagon('a')],
+    });
+    worker.reply({ type: 'loaded', regions: [{ id: 1, color: '#ff0000' }] });
+    await loaded;
 
-    expect(await promise).toEqual([]);
+    expect((await service.getHexagons(3)).map(h => h.h3Index)).toEqual(['a']);
+    expect(worker.sent).toHaveLength(1);
+  });
+
+  it('requests other resolutions once and matches the answers by request id', async () => {
+    void service.loadData(3, () => undefined);
+    const res4 = service.getHexagons(4);
+    const res5 = service.getHexagons(5);
+    const res4Again = service.getHexagons(4);
+
+    expect(worker.sent.slice(1)).toEqual([
+      { type: 'hexagons', requestId: 1, resolution: 4 },
+      { type: 'hexagons', requestId: 2, resolution: 5 },
+    ]);
+    worker.reply({ type: 'hexagons', requestId: 2, resolution: 5, hexagons: [hexagon('five')] });
+    worker.reply({ type: 'hexagons', requestId: 1, resolution: 4, hexagons: [hexagon('four')] });
+
+    expect((await res4)[0].h3Index).toBe('four');
+    expect((await res5)[0].h3Index).toBe('five');
+    expect(res4Again).toBe(res4);
+  });
+
+  it('resolves loadData to [] and logs when loading fails', async () => {
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const loaded = service.loadData(3, () => undefined);
+    worker.reply({ type: 'error', message: 'Request failed: 503' });
+
+    expect(await loaded).toEqual([]);
     expect(console.error).toHaveBeenCalled();
   });
 
-  it('convertPolygonsToHexagons builds valid H3 cells with the feature color and region id', async () => {
-    const hexagons = await service.convertPolygonsToHexagons([makeFeature('00ff00', 7)], 4);
+  it('resolves a failed resolution to [] and asks again next time', async () => {
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
+    void service.loadData(3, () => undefined);
+    const failed = service.getHexagons(4);
+    worker.reply({ type: 'error', requestId: 1, message: 'boom' });
 
-    expect(hexagons.length).toBeGreaterThan(0);
-    for (const hex of hexagons) {
-      expect(isValidCell(hex.h3Index)).toBe(true);
-      expect(getResolution(hex.h3Index)).toBe(4);
-      expect(hex.color).toBe('#00ff00');
-      expect(hex.regionId).toBe(7);
-      // Boundary is returned as [lng, lat] pairs; the service swaps them to [lat, lng] for Leaflet.
-      expect(hex.coordinates).toEqual(
-        cellToBoundary(hex.h3Index, true).map(([lng, lat]) => [lat, lng] as [number, number])
-      );
-    }
+    expect(await failed).toEqual([]);
+    await flush();
+    void service.getHexagons(4);
+    expect(worker.sent.at(-1)).toEqual({ type: 'hexagons', requestId: 2, resolution: 4 });
   });
 
-  it('caches hexagons per resolution', async () => {
-    expect(service.getCachedHexagons(3)).toEqual([]);
+  it('refuses hexagon requests before loadData', async () => {
+    vi.spyOn(console, 'error').mockReturnValue(undefined);
+    expect(await service.getHexagons(4)).toEqual([]);
+  });
 
-    const first = await service.convertPolygonsToHexagons([makeFeature('0000ff', 1)], 3);
-    const second = await service.convertPolygonsToHexagons([makeFeature('ff00ff', 2)], 3);
-
-    expect(second).toBe(first);
-    expect(service.getCachedHexagons(3)).toBe(first);
-    expect(service.getCachedHexagons(4)).toEqual([]);
+  it('terminates the worker when destroyed', () => {
+    void service.loadData(3, () => undefined);
+    TestBed.resetTestingModule();
+    expect(worker.terminate).toHaveBeenCalled();
   });
 });

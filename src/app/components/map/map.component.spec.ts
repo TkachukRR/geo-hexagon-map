@@ -2,20 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { MapComponent } from './map.component';
 import { HexagonService } from '../../services/hexagon.service';
-import { FeatureModel } from '../../models/feature.model';
+import { RegionListener } from '../../services/hexagon.service';
 import { HexagonModel } from '../../models/hexagon.model';
-
-function feature(colorHex: string, id: number): FeatureModel {
-  return {
-    type: 'Feature',
-    properties: { COLOR_HEX: colorHex, ID: id },
-    geometry: {
-      type: 'MultiPolygon',
-      crs: { type: 'name', properties: { name: 'EPSG:4326' } },
-      coordinates: [],
-    },
-  };
-}
 
 /** A hexagon around the initial map center (lat 22.5, lng 41). */
 function hexAtCenter(color: string): HexagonModel {
@@ -65,17 +53,24 @@ describe('MapComponent', () => {
   const hexagons = [hexAtCenter('#ff0000'), hexAtCenter('#00ff00'), hexFarAway('#ff0000')];
   const service = {
     loadData: vi.fn(),
-    convertPolygonsToHexagons: vi.fn(),
-    getCachedHexagons: vi.fn(),
+    getHexagons: vi.fn(),
   };
 
   const text = (selector: string) =>
     fixture.debugElement.query(By.css(selector))?.nativeElement.textContent.trim();
 
   beforeEach(() => {
-    service.loadData.mockResolvedValue([feature('ff0000', 1), feature('00ff00', 2)]);
-    service.convertPolygonsToHexagons.mockResolvedValue(hexagons);
-    service.getCachedHexagons.mockReturnValue(hexagons);
+    // Streams two regions, like the worker does, then resolves.
+    service.loadData.mockImplementation(async (_resolution: number, onRegion: RegionListener) => {
+      await Promise.resolve();
+      onRegion({ id: 1, color: '#ff0000' }, [hexagons[0], hexagons[2]]);
+      onRegion({ id: 2, color: '#00ff00' }, [hexagons[1]]);
+      return [
+        { id: 1, color: '#ff0000' },
+        { id: 2, color: '#00ff00' },
+      ];
+    });
+    service.getHexagons.mockResolvedValue(hexagons);
 
     stubCanvas();
     TestBed.configureTestingModule({
@@ -105,15 +100,15 @@ describe('MapComponent', () => {
     fixture.detectChanges();
   }
 
-  it('shows the loading state, then the color filter and the counter', async () => {
+  it('shows the loading state, then each streamed region, the color filter and the counter', async () => {
     fixture.detectChanges();
-    expect(text('.loading')).toBe('Loading...');
+    expect(text('.status')).toBe('Loading regions… 0');
 
     await render();
 
-    expect(text('.loading')).toBeUndefined();
+    expect(text('.status')).toBe('');
+    expect(service.loadData).toHaveBeenCalledWith(3, expect.any(Function));
     expect(fixture.debugElement.queryAll(By.css('.color-filter__item')).length).toBe(2);
-    expect(service.convertPolygonsToHexagons).toHaveBeenCalledWith(expect.any(Array), 3);
     // Two hexagons are in view, one is far away.
     expect(text('.hex-counter')).toBe('2 / 3 hexagons');
   });
@@ -121,24 +116,58 @@ describe('MapComponent', () => {
   it('updates the counter when a color is switched off in the filter', async () => {
     await render();
 
-    fixture.componentInstance.onActiveColorsChange(new Set(['#00ff00']));
+    // Switch red off through the filter UI.
+    fixture.debugElement.queryAll(By.css('.color-filter__item'))[0].nativeElement.click();
     fixture.detectChanges();
 
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
-    expect(service.getCachedHexagons).toHaveBeenCalledWith(3);
   });
 
-  it('switches to a finer H3 resolution after zooming in', async () => {
+  it('asks for a finer H3 resolution after zooming in and shows progress meanwhile', async () => {
     await render();
-    service.convertPolygonsToHexagons.mockClear();
+    let finish!: (value: typeof hexagons) => void;
+    service.getHexagons.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
 
     fixture.componentInstance.map.setZoom(8, { animate: false });
-    await settle();
+    fixture.detectChanges();
 
-    expect(service.convertPolygonsToHexagons).toHaveBeenCalledWith(expect.any(Array), 4);
+    expect(service.getHexagons).toHaveBeenCalledWith(4);
+    expect(text('.status')).toBe('Calculating hexagons…');
+
+    finish([hexagons[0]]);
+    await settle();
+    fixture.detectChanges();
+    expect(text('.status')).toBe('');
+    expect(text('.hex-counter')).toBe('1 / 1 hexagons');
   });
 
-  it('keeps the color filter (and its state) while hexagons are recomputed', async () => {
+  it('does not ask again when the zoom stays in the same resolution range', async () => {
+    await render();
+
+    fixture.componentInstance.map.setZoom(5, { animate: false });
+    await settle();
+
+    expect(service.getHexagons).not.toHaveBeenCalled();
+  });
+
+  it('ignores a slow answer for a resolution the user has already zoomed away from', async () => {
+    await render();
+    let finishSlow!: (value: typeof hexagons) => void;
+    service.getHexagons
+      .mockReturnValueOnce(new Promise(resolve => (finishSlow = resolve)))
+      .mockResolvedValueOnce([hexagons[1]]);
+
+    fixture.componentInstance.map.setZoom(8, { animate: false });
+    fixture.componentInstance.map.setZoom(10, { animate: false });
+    await settle();
+    finishSlow([hexagons[0], hexagons[2]]);
+    await settle();
+    fixture.detectChanges();
+
+    expect(text('.hex-counter')).toBe('1 / 1 hexagons');
+  });
+
+  it('keeps the color filter (and its state) while the map changes', async () => {
     await render();
     const filterBefore = fixture.debugElement.query(By.css('app-color-filter')).componentInstance;
 
@@ -152,23 +181,25 @@ describe('MapComponent', () => {
     );
   });
 
-  it('only redraws from the cache when the zoom keeps the same resolution', async () => {
+  it('redraws after panning, once the debounce has passed', async () => {
     await render();
-    service.convertPolygonsToHexagons.mockClear();
+    expect(text('.hex-counter')).toBe('2 / 3 hexagons');
 
-    fixture.componentInstance.map.setZoom(5, { animate: false });
-    await settle();
+    // Pan to the far-away hexagon: the two at the old centre leave the view.
+    fixture.componentInstance.map.panTo([-60, -120], { animate: false });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    fixture.detectChanges();
 
-    expect(service.convertPolygonsToHexagons).not.toHaveBeenCalled();
-    expect(service.getCachedHexagons).toHaveBeenCalledWith(3);
+    expect(text('.hex-counter')).toBe('1 / 3 hexagons');
+    expect(service.getHexagons).not.toHaveBeenCalled();
   });
 
   it('keeps an empty map when loading fails', async () => {
     service.loadData.mockResolvedValue([]);
-    service.convertPolygonsToHexagons.mockResolvedValue([]);
     await render();
 
     expect(fixture.debugElement.query(By.css('app-color-filter'))).toBeNull();
     expect(fixture.debugElement.query(By.css('.hex-counter'))).toBeNull();
+    expect(text('.status')).toBe('');
   });
 });

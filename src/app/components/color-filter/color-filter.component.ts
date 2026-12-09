@@ -10,8 +10,18 @@ export class ColorFilterComponent {
   readonly colors = input<string[]>([]);
   readonly activeColorsChange = output<Set<string>>();
 
-  /** Resets to "all active" whenever a new list of colors arrives. */
-  readonly activeColors = linkedSignal(() => new Set(this.colors()));
+  /**
+   * Follows the color list: a color that appears starts active, a color that disappears is
+   * dropped, and the others keep their state (regions arrive one by one while loading).
+   */
+  readonly activeColors = linkedSignal<string[], Set<string>>({
+    source: this.colors,
+    computation: (colors, previous) => {
+      if (!previous) return new Set(colors);
+      const known = new Set(previous.source);
+      return new Set(colors.filter(color => !known.has(color) || previous.value.has(color)));
+    },
+  });
 
   toggle(color: string): void {
     const next = new Set(this.activeColors());
