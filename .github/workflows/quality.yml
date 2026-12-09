@@ -1,0 +1,68 @@
+name: Quality audits
+
+# Audits the production build of the demo: Lighthouse (performance,
+# accessibility, best practices, SEO) and pa11y (WCAG 2.2 AA with axe and
+# HTML_CodeSniffer). Runs on pull requests that change code. One job builds
+# once and runs both audits; the second still runs when the first fails.
+
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DIST_DIR: dist/geo-hexagon-map/browser
+  # Reuse the browser preinstalled on GitHub runners instead of downloading one.
+  CHROME_PATH: /usr/bin/google-chrome
+  PUPPETEER_SKIP_DOWNLOAD: 'true'
+
+jobs:
+  audits:
+    name: Audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Production build
+        id: build
+        run: npm run build
+
+      - name: Lighthouse
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run audit:lighthouse
+
+      - name: Upload Lighthouse reports
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse-reports
+          path: .local/reports/lighthouse-ci/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Serve build
+        id: serve
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python3 -m http.server 8080 --directory "$DIST_DIR" >/dev/null 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/ >/dev/null && exit 0; sleep 1; done
+          echo "Server did not start" && exit 1
+
+      - name: Accessibility (pa11y)
+        if: ${{ !cancelled() && steps.serve.outcome == 'success' }}
+        run: npm run audit:a11y

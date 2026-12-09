@@ -1,6 +1,7 @@
 .color-filter {
   position: absolute;
-  bottom: 10px;
+  // Clear of the Leaflet attribution in the bottom-right corner.
+  bottom: 24px;
   right: 0;
   z-index: 1000;
   background: var(--panel-bg);

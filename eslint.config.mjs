@@ -119,5 +119,13 @@ export default tseslint.config(
     rules: {
       ...templateRecommended,
     },
+  },
+
+  {
+    files: ['.pa11yci.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { module: 'readonly', process: 'readonly' },
+    },
   }
 );
