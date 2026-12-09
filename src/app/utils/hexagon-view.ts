@@ -1,4 +1,3 @@
-import { FeatureModel } from '../models/feature.model';
 import { HexagonModel } from '../models/hexagon.model';
 
 /** Upper zoom bounds (exclusive) and the H3 resolution used below each of them. */
@@ -15,9 +14,9 @@ export function resolutionForZoom(zoom: number): number {
   return ZOOM_TO_RESOLUTION.find(([maxZoom]) => zoom < maxZoom)?.[1] ?? MAX_RESOLUTION;
 }
 
-/** Distinct region colors as CSS hex strings, in the order they first appear. */
-export function uniqueColors(features: FeatureModel[]): string[] {
-  return [...new Set(features.map(f => '#' + f.properties.COLOR_HEX))];
+/** Distinct region colors, in the order they first appear. */
+export function uniqueColors(regions: readonly { color: string }[]): string[] {
+  return [...new Set(regions.map(region => region.color))];
 }
 
 /**

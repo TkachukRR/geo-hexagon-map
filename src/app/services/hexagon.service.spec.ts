@@ -1,33 +1,23 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { cellToBoundary, getResolution, isValidCell } from 'h3-js';
+import { cellToBoundary, getResolution, latLngToCell } from 'h3-js';
 import { HexagonService } from './hexagon.service';
 import { DATA_URL } from '../constants/url-data.constant';
-import { FeatureModel } from '../models/feature.model';
+import { HexagonDatasetModel } from '../models/hexagon-dataset.model';
 
-/** A small square around lng 41, lat 22.5 (already in EPSG:4326). */
-function makeFeature(colorHex: string, id: number): FeatureModel {
-  return {
-    type: 'Feature',
-    properties: { COLOR_HEX: colorHex, ID: id },
-    geometry: {
-      type: 'MultiPolygon',
-      crs: { type: 'name', properties: { name: 'EPSG:4326' } },
-      coordinates: [
-        [
-          [
-            [40.5, 22],
-            [41.5, 22],
-            [41.5, 23],
-            [40.5, 23],
-            [40.5, 22],
-          ],
-        ],
-      ],
-    },
-  };
-}
+const RED_RES_3 = latLngToCell(22.5, 41, 3);
+const RED_RES_4 = latLngToCell(22.5, 41, 4);
+const GREEN_RES_3 = latLngToCell(24, 45, 3);
+
+const dataset: HexagonDatasetModel = {
+  source: 'test',
+  resolutions: [3, 4],
+  regions: [
+    { id: 1, color: '#ff0000', cells: { 3: [RED_RES_3], 4: [RED_RES_4] } },
+    { id: 2, color: '#00ff00', cells: { 3: [GREEN_RES_3] } },
+  ],
+};
 
 describe('HexagonService', () => {
   let service: HexagonService;
@@ -43,65 +33,72 @@ describe('HexagonService', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('loadData converts coordinates from EPSG:3857 to EPSG:4326', async () => {
+  async function load(): Promise<void> {
+    const promise = service.loadData();
+    httpMock.expectOne(DATA_URL).flush(dataset);
+    await promise;
+  }
+
+  it('loadData requests the precomputed dataset and resolves to its regions', async () => {
     const promise = service.loadData();
     const req = httpMock.expectOne(DATA_URL);
     expect(req.request.method).toBe('GET');
+    req.flush(dataset);
 
-    // Web Mercator origin and a point at roughly lng 41 / lat 22.5
-    const feature = makeFeature('ff0000', 1);
-    feature.geometry.coordinates = [
-      [
-        [
-          [0, 0],
-          [4564099.3, 2571663.0],
-        ],
-      ],
-    ];
-    req.flush({ type: 'FeatureCollection', features: [feature] });
-
-    const [converted] = await promise;
-    const [origin, point] = converted.geometry.coordinates[0][0];
-    expect(origin[0]).toBeCloseTo(0, 6);
-    expect(origin[1]).toBeCloseTo(0, 6);
-    expect(point[0]).toBeCloseTo(41, 2);
-    expect(point[1]).toBeCloseTo(22.5, 2);
-    expect(converted.properties).toEqual(feature.properties);
+    expect(await promise).toEqual(dataset.regions);
   });
 
-  it('loadData returns an empty list when the request fails', async () => {
+  it('loadData resolves to an empty list when the request fails', async () => {
     vi.spyOn(console, 'error').mockReturnValue(undefined);
     const promise = service.loadData();
     httpMock.expectOne(DATA_URL).flush('boom', { status: 500, statusText: 'Server Error' });
 
     expect(await promise).toEqual([]);
+    expect(service.getHexagons(3)).toEqual([]);
     expect(console.error).toHaveBeenCalled();
   });
 
-  it('convertPolygonsToHexagons builds valid H3 cells with the feature color and region id', async () => {
-    const hexagons = await service.convertPolygonsToHexagons([makeFeature('00ff00', 7)], 4);
+  it('getHexagons builds one hexagon per cell with the region color, id and [lat, lng] boundary', async () => {
+    await load();
 
-    expect(hexagons.length).toBeGreaterThan(0);
+    const hexagons = service.getHexagons(3);
+
+    expect(hexagons.map(h => [h.h3Index, h.color, h.regionId])).toEqual([
+      [RED_RES_3, '#ff0000', 1],
+      [GREEN_RES_3, '#00ff00', 2],
+    ]);
     for (const hex of hexagons) {
-      expect(isValidCell(hex.h3Index)).toBe(true);
-      expect(getResolution(hex.h3Index)).toBe(4);
-      expect(hex.color).toBe('#00ff00');
-      expect(hex.regionId).toBe(7);
-      // Boundary is returned as [lng, lat] pairs; the service swaps them to [lat, lng] for Leaflet.
-      expect(hex.coordinates).toEqual(
-        cellToBoundary(hex.h3Index, true).map(([lng, lat]) => [lat, lng] as [number, number])
-      );
+      expect(getResolution(hex.h3Index)).toBe(3);
+      expect(hex.coordinates).toEqual(cellToBoundary(hex.h3Index));
     }
+    // [lat, lng]: the red cell is around lat 22.5, lng 41.
+    const [lat, lng] = hexagons[0].coordinates[0];
+    expect(lat).toBeCloseTo(22.5, 0);
+    expect(lng).toBeCloseTo(41, 0);
   });
 
-  it('caches hexagons per resolution', async () => {
-    expect(service.getCachedHexagons(3)).toEqual([]);
+  it('skips regions that have no cells at a resolution', async () => {
+    await load();
 
-    const first = await service.convertPolygonsToHexagons([makeFeature('0000ff', 1)], 3);
-    const second = await service.convertPolygonsToHexagons([makeFeature('ff00ff', 2)], 3);
+    expect(service.getHexagons(4).map(h => h.h3Index)).toEqual([RED_RES_4]);
+    expect(service.getHexagons(6)).toEqual([]);
+  });
 
-    expect(second).toBe(first);
-    expect(service.getCachedHexagons(3)).toBe(first);
-    expect(service.getCachedHexagons(4)).toEqual([]);
+  it('builds the hexagons of a resolution once and reuses them', async () => {
+    await load();
+
+    const first = service.getHexagons(3);
+    expect(service.getHexagons(3)).toBe(first);
+    expect(service.getHexagons(4)).not.toBe(first);
+  });
+
+  it('drops cached hexagons when the data is loaded again', async () => {
+    await load();
+    const before = service.getHexagons(3);
+
+    await load();
+
+    expect(service.getHexagons(3)).not.toBe(before);
+    expect(service.getHexagons(3)).toEqual(before);
   });
 });

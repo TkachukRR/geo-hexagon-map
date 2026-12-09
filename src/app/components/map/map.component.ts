@@ -11,8 +11,6 @@ import { HexagonService } from '../../services/hexagon.service';
 import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
-import { FeatureModel } from '../../models/feature.model';
-import { HexagonModel } from '../../models/hexagon.model';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
 import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from '../../utils/hexagon-view';
 
@@ -25,7 +23,6 @@ import { filterVisibleHexagons, resolutionForZoom, uniqueColors } from '../../ut
 })
 export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
-  private convertedData: FeatureModel[] = [];
   private hexagonLayer!: L.LayerGroup;
   private renderer!: L.Canvas;
   readonly colors = signal<string[]>([]);
@@ -65,7 +62,7 @@ export class MapComponent implements OnInit, OnDestroy {
 
     this.moveEnd$
       .pipe(debounceTime(150), takeUntil(this.destroy$))
-      .subscribe(() => this.updateHexagons());
+      .subscribe(() => this.renderHexagons());
 
     this.map.on('zoomstart', () => {
       this.isZooming = true;
@@ -88,12 +85,11 @@ export class MapComponent implements OnInit, OnDestroy {
     this.isLoading.set(true);
     this.hexagonService
       .loadData()
-      .then((data: FeatureModel[]) => {
-        this.convertedData = data;
-        const colors = uniqueColors(data);
+      .then(regions => {
+        const colors = uniqueColors(regions);
         this.colors.set(colors);
         this.activeColors = new Set(colors);
-        this.updateHexagons();
+        this.renderHexagons();
       })
       .finally(() => {
         this.isLoading.set(false);
@@ -102,10 +98,11 @@ export class MapComponent implements OnInit, OnDestroy {
 
   onActiveColorsChange(activeColors: Set<string>): void {
     this.activeColors = activeColors;
-    this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
+    this.renderHexagons();
   }
 
-  private addHexagonsToMap(hexagons: HexagonModel[]): void {
+  private renderHexagons(): void {
+    const hexagons = this.hexagonService.getHexagons(this.resolution);
     this.hexagonLayer.clearLayers();
 
     const bounds = this.map.getBounds();
@@ -130,30 +127,7 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   private adjustHexagonResolution(): void {
-    const zoomLevel = this.map.getZoom();
-    const newResolution = resolutionForZoom(zoomLevel);
-
-    if (newResolution !== this.resolution) {
-      this.resolution = newResolution;
-      this.updateHexagons();
-    } else {
-      this.addHexagonsToMap(this.hexagonService.getCachedHexagons(this.resolution));
-    }
-  }
-
-  private async updateHexagons(): Promise<void> {
-    this.isLoading.set(true);
-
-    try {
-      const hexagons = await this.hexagonService.convertPolygonsToHexagons(
-        this.convertedData,
-        this.resolution
-      );
-      this.addHexagonsToMap(hexagons);
-    } catch (error) {
-      console.error('Error updating hexagons:', error);
-    } finally {
-      this.isLoading.set(false);
-    }
+    this.resolution = resolutionForZoom(this.map.getZoom());
+    this.renderHexagons();
   }
 }

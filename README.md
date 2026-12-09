@@ -10,9 +10,9 @@ An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid
 
 ## Features
 
-- **Coordinate conversion.** Source data in EPSG:3857 is converted to EPSG:4326 with [proj4js](https://proj4js.org).
+- **Precomputed H3 grid.** A build-time script reprojects the source polygons (EPSG:3857 → 4326, [proj4js](https://proj4js.org)) and converts them to H3 cells for every resolution. The app downloads only the cell ids. See [Performance](#performance).
 - **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6).
-- **Per-resolution cache.** Hexagons for each resolution are computed once and reused.
+- **Per-resolution cache.** Hexagon boundaries for each resolution are built once, on first use, and reused.
 - **Hexagon coloring.** Each hexagon takes the `COLOR_HEX` of its GeoJSON feature.
 - **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
 - **Layer filter.** Turn regions on or off by color, with All / None controls.
@@ -29,8 +29,8 @@ An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid
 | [RxJS](https://rxjs.dev) | 7.8 | Debounced map events |
 | [Leaflet](https://leafletjs.com) | 1.9 | Interactive map rendering |
 | [h3-js](https://h3geo.org) | 4.1 | Hexagonal hierarchical grid |
-| [geojson2h3](https://github.com/uber/geojson2h3) | 1.2 | GeoJSON polygon to H3 index conversion |
-| [proj4](https://proj4js.org) | 2.12 | Coordinate transformation (EPSG:3857 to EPSG:4326) |
+| [geojson2h3](https://github.com/uber/geojson2h3) | 1.3 | GeoJSON polygon to H3 index conversion (build-time script only) |
+| [proj4](https://proj4js.org) | 2.23 | Coordinate transformation, EPSG:3857 to EPSG:4326 (build-time script only) |
 
 ## Getting started
 
@@ -60,7 +60,7 @@ npm run format   # Prettier
 src/app/
 ├── components/map/            # Leaflet map that renders the hexagons
 ├── components/color-filter/   # filter hexagons by color
-├── services/hexagon.service.ts  # loads the data, reprojects EPSG:3857 → 4326, converts to H3 cells (+ unit tests)
+├── services/hexagon.service.ts  # loads the precomputed cells, builds hexagon boundaries per resolution (+ unit tests)
 ├── utils/hexagon-view.ts      # zoom → H3 resolution, color list, visible-hexagon filter (+ unit tests)
 ├── models/                    # GeoJSON feature and hexagon models
 └── constants/url-data.constant.ts  # data source URL
@@ -68,9 +68,19 @@ src/app/
 
 ## Data
 
-The data is a GeoJSON `FeatureCollection` of `MultiPolygon` geometries in the EPSG:3857 projection. Each feature has a `COLOR_HEX` property, which sets the hexagon fill color.
+The source is a GeoJSON `FeatureCollection` of 13 `MultiPolygon` regions in EPSG:3857 (19 MB, about 491,000 points). Each feature has a `COLOR_HEX` property, which sets the hexagon color. Source: [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test).
 
-Source: [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test)
+`npm run data:build` (`scripts/data/build-hexagons.mjs`) downloads it, reprojects it and writes the H3 cells of every resolution to `public/data/hexagons.json`, which is committed. Pass a local file to skip the download: `npm run data:build -- data.json`.
+
+## Performance
+
+| | Before | After |
+|---|---|---|
+| Data downloaded | 19 MB GeoJSON | 0.8 MB JSON, about 80 KB with Brotli |
+| Polygon → H3 conversion in the browser | 1.5–6 s per resolution, on the main thread | none (done at build time) |
+| Initial JS bundle | 684 kB | 528 kB (proj4 and geojson2h3 left the bundle) |
+| Lighthouse performance (mobile, local build) | 61 | 99 |
+| Total Blocking Time | ~10 s | 130 ms |
 
 ## License
 
