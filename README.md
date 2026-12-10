@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/TkachukRR/geo-hexagon-map/actions/workflows/ci.yml/badge.svg)
 
-![Preview](docs/preview.png)
+![Live map: earthquakes of the last 30 days as H3 hexagons](docs/preview.jpg)
 
 An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Leaflet map: earthquakes of the last 30 days from the USGS feed, grouped into hexagons by location and colored by the strongest quake. Hexagon size follows the zoom level, and you can filter by magnitude. If the feed does not answer, the map falls back to sample GeoJSON regions.
 
