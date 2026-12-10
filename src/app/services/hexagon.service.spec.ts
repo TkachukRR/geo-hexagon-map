@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HexagonModel } from '../models/hexagon.model';
-import { DATA_URL } from '../constants/url-data.constant';
+import { DATA_SOURCES } from '../constants/data-sources.constant';
 import { HEXAGON_WORKER, HexagonService, HexagonWorkerPort } from './hexagon.service';
 import { HexagonWorkerRequest, HexagonWorkerResponse } from '../workers/hexagon-worker.messages';
 
@@ -42,7 +42,7 @@ describe('HexagonService', () => {
     const onRegion = vi.fn();
     const loaded = service.loadData(3, onRegion);
 
-    expect(worker.sent).toEqual([{ type: 'load', url: DATA_URL, resolution: 3 }]);
+    expect(worker.sent).toEqual([{ type: 'load', sources: DATA_SOURCES, resolution: 3 }]);
     worker.reply({
       type: 'region',
       region: { id: 1, color: '#ff0000' },
@@ -78,6 +78,18 @@ describe('HexagonService', () => {
 
     await loaded;
     expect(onProgress.mock.calls).toEqual([[1024], [2048]]);
+  });
+
+  it('reports which source answered', async () => {
+    const onSource = vi.fn();
+    const loaded = service.loadData(3, vi.fn(), undefined, onSource);
+
+    worker.reply({ type: 'source', source: 'earthquakes' });
+    worker.reply({ type: 'source', source: 'sample' });
+    worker.reply({ type: 'loaded', regions: [] });
+
+    await loaded;
+    expect(onSource.mock.calls).toEqual([['earthquakes'], ['sample']]);
   });
 
   it('serves the load resolution from the streamed regions without asking the worker', async () => {

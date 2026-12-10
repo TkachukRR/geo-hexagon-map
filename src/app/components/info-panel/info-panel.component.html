@@ -1,0 +1,27 @@
+<section class="info-panel" aria-labelledby="info-panel-heading">
+  <div class="info-panel__header">
+    <h1 id="info-panel-heading" class="info-panel__heading">{{ heading() }}</h1>
+    <div class="info-panel__meta"><ng-content /></div>
+    <button
+      type="button"
+      class="info-panel__toggle"
+      aria-controls="info-panel-body"
+      [attr.aria-expanded]="!collapsed()"
+      [attr.aria-label]="collapsed() ? 'Show description' : 'Hide description'"
+      (click)="toggle()"
+    >
+      <span aria-hidden="true">{{ collapsed() ? '▾' : '▴' }}</span>
+    </button>
+  </div>
+  <div id="info-panel-body" class="info-panel__body" [hidden]="collapsed()">
+    <p class="info-panel__text">
+      {{ text() }}
+      @if (link()) {
+        Source:
+        <a class="info-panel__link" [href]="link()" target="_blank" rel="noopener">{{
+          linkText()
+        }}</a>
+      }
+    </p>
+  </div>
+</section>

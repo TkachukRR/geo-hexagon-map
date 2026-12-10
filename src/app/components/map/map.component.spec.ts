@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser';
 import * as L from 'leaflet';
 import { MapComponent } from './map.component';
 import { HexagonService } from '../../services/hexagon.service';
-import { ProgressListener, RegionListener } from '../../services/hexagon.service';
+import { ProgressListener, RegionListener, SourceListener } from '../../services/hexagon.service';
 import { HexagonModel } from '../../models/hexagon.model';
 
 /** A hexagon around the initial map center (lat 22.5, lng 41). */
@@ -74,6 +74,8 @@ describe('MapComponent', () => {
     service.getHexagons.mockResolvedValue(hexagons);
 
     stubCanvas();
+    // The tests start at the view of the sample regions, like a shared link would.
+    history.replaceState(null, '', '/?z=6&c=22.5,41');
     TestBed.configureTestingModule({
       imports: [MapComponent],
       providers: [{ provide: HexagonService, useValue: service }],
@@ -105,11 +107,17 @@ describe('MapComponent', () => {
   it('shows the loading state, then each streamed region, the color filter and the counter', async () => {
     fixture.detectChanges();
     expect(text('.status')).toBe('Loading regions… 0');
+    expect(text('h1')).toBe('Loading map data…');
 
     await render();
 
     expect(text('.status')).toBe('');
-    expect(service.loadData).toHaveBeenCalledWith(3, expect.any(Function), expect.any(Function));
+    expect(service.loadData).toHaveBeenCalledWith(
+      3,
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(Function)
+    );
     expect(fixture.debugElement.queryAll(By.css('.color-filter__item')).length).toBe(2);
     // Two hexagons are in view, one is far away.
     expect(text('.hex-counter')).toBe('2 / 3 hexagons');
@@ -233,7 +241,12 @@ describe('MapComponent', () => {
     const map = fixture.componentInstance.map;
     expect(map.getZoom()).toBe(8);
     expect(map.getCenter()).toMatchObject({ lat: 22.6, lng: 41.1 });
-    expect(service.loadData).toHaveBeenCalledWith(4, expect.any(Function), expect.any(Function));
+    expect(service.loadData).toHaveBeenCalledWith(
+      4,
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(Function)
+    );
     // Red is off: only the green hexagon is drawn.
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
     const items = fixture.debugElement.queryAll(By.css('.color-filter__item'));
@@ -274,6 +287,88 @@ describe('MapComponent', () => {
 
     polygons[1].fire('mouseout', {}, true);
     expect(tooltips().length).toBe(0);
+  });
+
+  /** Recreates the component, e.g. after changing the URL. */
+  function recreate(): void {
+    fixture.destroy();
+    fixture = TestBed.createComponent(MapComponent);
+    const mapElement = fixture.nativeElement.querySelector('#map') as HTMLElement;
+    Object.defineProperty(mapElement, 'clientWidth', { value: 800 });
+    Object.defineProperty(mapElement, 'clientHeight', { value: 600 });
+  }
+
+  it('describes the earthquake feed in the panel and labels the magnitude bands', async () => {
+    const quake: HexagonModel = {
+      ...hexAtCenter('#8E0000'),
+      regionId: 4,
+      count: 3,
+      maxMagnitude: 6.25,
+    };
+    service.loadData.mockImplementation(
+      async (
+        _resolution: number,
+        onRegion: RegionListener,
+        _onProgress: ProgressListener,
+        onSource: SourceListener
+      ) => {
+        onSource('earthquakes');
+        await Promise.resolve();
+        onRegion({ id: 4, color: '#8E0000', label: 'M6+' }, [quake]);
+        return [{ id: 4, color: '#8E0000', label: 'M6+' }];
+      }
+    );
+    fixture.detectChanges();
+    expect(text('h1')).toBe('Earthquakes, last 30 days');
+    expect(text('.status')).toBe('Loading earthquakes…');
+    await render();
+
+    expect(text('.color-filter__label')).toBe('M6+');
+    const polygons: L.Polygon[] = [];
+    fixture.componentInstance.map.eachLayer(layer => {
+      if (layer instanceof L.Polygon) polygons.push(layer);
+    });
+    polygons[0].fire('mousemove', { latlng: L.latLng(22.5, 41) }, true);
+    expect(document.querySelector('.leaflet-tooltip')?.textContent).toBe(
+      'Earthquakes: 3Strongest: M6.3H3: h-#8E0000Res: 3'
+    );
+  });
+
+  it('opens on the whole world and moves to the sample regions when they are the fallback', async () => {
+    history.replaceState(null, '', '/');
+    let useSource!: SourceListener;
+    service.loadData.mockImplementation(
+      (
+        _resolution: number,
+        _onRegion: RegionListener,
+        _onProgress: ProgressListener,
+        onSource: SourceListener
+      ) => {
+        useSource = onSource;
+        return new Promise(() => undefined);
+      }
+    );
+    recreate();
+    fixture.detectChanges();
+    const map = fixture.componentInstance.map;
+    expect(map.getZoom()).toBe(2);
+    expect(service.loadData).toHaveBeenCalledWith(
+      2,
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(Function)
+    );
+    expect(text('h1')).toBe('Loading map data…');
+
+    useSource('earthquakes');
+    useSource('sample');
+    fixture.detectChanges();
+
+    expect(text('h1')).toBe('Sample regions (fallback)');
+    expect(map.getZoom()).toBe(6);
+    expect(map.getCenter()).toMatchObject({ lat: 22.5, lng: 41 });
+    // The app moved the map, not the user: nothing to share in the URL.
+    expect(location.search).toBe('');
   });
 
   it('keeps an empty map when loading fails', async () => {

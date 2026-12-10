@@ -1,28 +1,40 @@
 <div class="map-container">
   <div id="map"></div>
+  <app-info-panel
+    [heading]="description().title"
+    [text]="description().text"
+    [link]="description().link"
+    [linkText]="description().linkText"
+  >
+    @if (totalCount()) {
+      <span class="hex-counter">{{ visibleCount() }} / {{ totalCount() }} hexagons</span>
+    }
+    <span class="status" role="status">
+      @if (isLoading()) {
+        {{
+          source() === 'earthquakes'
+            ? 'Loading earthquakes…'
+            : 'Loading regions… ' + loadedRegions()
+        }}
+        @if (receivedMegabytes()) {
+          <!-- Visible only: announcing every step would flood screen readers. -->
+          <span aria-hidden="true">· {{ receivedMegabytes().toFixed(1) }} MB</span>
+        }
+      } @else if (isComputing()) {
+        Calculating hexagons…
+      }
+    </span>
+  </app-info-panel>
   @if (colors().length) {
     <app-color-filter
       [colors]="colors()"
+      [labels]="labels()"
       [initiallyHidden]="initiallyHidden"
       [counts]="countsInView()"
       (activeColorsChange)="onActiveColorsChange($event)"
     />
   }
-  @if (totalCount()) {
-    <div class="hex-counter">{{ visibleCount() }} / {{ totalCount() }} hexagons</div>
-  }
   @if (isLoading()) {
     <div class="load-progress" role="progressbar" aria-label="Loading map data"></div>
   }
-  <div class="status" role="status">
-    @if (isLoading()) {
-      Loading regions… {{ loadedRegions() }}
-      @if (receivedMegabytes()) {
-        <!-- Visible only: announcing every step would flood screen readers. -->
-        <span aria-hidden="true">· {{ receivedMegabytes().toFixed(1) }} MB</span>
-      }
-    } @else if (isComputing()) {
-      Calculating hexagons…
-    }
-  </div>
 </div>

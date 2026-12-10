@@ -9,7 +9,7 @@ const engine = new HexagonEngine(fetch.bind(self), new IndexedDbCellCache(), pos
 addEventListener('message', async ({ data }: MessageEvent<HexagonWorkerRequest>) => {
   try {
     if (data.type === 'load') {
-      await engine.load(data.url, data.resolution);
+      await engine.load(data.sources, data.resolution);
     } else {
       const hexagons = await engine.hexagons(data.resolution);
       post({ type: 'hexagons', requestId: data.requestId, resolution: data.resolution, hexagons });

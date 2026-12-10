@@ -14,11 +14,18 @@
         [class.color-filter__item--inactive]="!activeColors().has(color)"
         [attr.aria-pressed]="activeColors().has(color)"
         [attr.aria-label]="
-          'Show regions of color ' + color + ', ' + (counts().get(color) ?? 0) + ' hexagons in view'
+          'Show ' +
+          (labels().get(color) ?? 'regions of color ' + color) +
+          ', ' +
+          (counts().get(color) ?? 0) +
+          ' hexagons in view'
         "
         (click)="toggle(color)"
       >
         <span class="color-filter__swatch" [style.background-color]="color"></span>
+        @if (labels().get(color); as label) {
+          <span class="color-filter__label" aria-hidden="true">{{ label }}</span>
+        }
         <span class="color-filter__count" aria-hidden="true">{{ counts().get(color) ?? 0 }}</span>
       </button>
     }

@@ -78,6 +78,13 @@
     transition: opacity 0.2s;
   }
 
+  &__label {
+    font-size: 10px;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--text-primary);
+  }
+
   &__count {
     font-size: 10px;
     line-height: 1;

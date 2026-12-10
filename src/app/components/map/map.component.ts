@@ -3,6 +3,7 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -12,17 +13,23 @@ import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
+import { InfoPanelComponent } from '../info-panel/info-panel.component';
+import { DataSourceId, SOURCE_DESCRIPTIONS } from '../../constants/data-sources.constant';
 import { HexagonModel } from '../../models/hexagon.model';
 import { RegionModel } from '../../models/region.model';
 import { countByColor, filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
 import { formatMapUrlState, parseMapUrlState } from '../../utils/map-url-state';
 
-const DEFAULT_CENTER: [number, number] = [22.5, 41.0];
-const DEFAULT_ZOOM = 6;
+/** Start view: the whole world, for the earthquake feed. */
+const WORLD_CENTER: [number, number] = [20, 0];
+const WORLD_ZOOM = 2;
+/** View of the fallback sample regions. */
+const SAMPLE_CENTER: [number, number] = [22.5, 41.0];
+const SAMPLE_ZOOM = 6;
 
 @Component({
   selector: 'app-map',
-  imports: [ColorFilterComponent],
+  imports: [ColorFilterComponent, InfoPanelComponent],
   templateUrl: './map.component.html',
   styleUrl: './map.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,10 +43,23 @@ export class MapComponent implements OnInit, OnDestroy {
   private hexagonOf = new WeakMap<L.Layer, HexagonModel>();
   private renderer!: L.Canvas;
   readonly colors = signal<string[]>([]);
+  /** Names of the filter layers by color, e.g. magnitude bands. */
+  readonly labels = signal<ReadonlyMap<string, string>>(new Map());
+  /** The source that answered; null until one has. */
+  readonly source = signal<DataSourceId | null>(null);
+  /** What the panel above the map says about the data. */
+  readonly description = computed(() => {
+    const source = this.source();
+    return source
+      ? SOURCE_DESCRIPTIONS[source]
+      : { title: 'Loading map data…', text: '', link: '', linkText: '' };
+  });
   private activeColors = new Set<string>();
   private resolution = 3;
   private hexagonOpacity = 0.5;
   private isZooming = false;
+  /** False while the app itself moves the map, so that view is not written to the URL. */
+  private followsUser = true;
   private readonly destroy$ = new Subject<void>();
   private readonly moveEnd$ = new Subject<void>();
   /** Hexagons of the current resolution: grows region by region while the data streams in. */
@@ -74,8 +94,13 @@ export class MapComponent implements OnInit, OnDestroy {
   }
 
   private initMap(): void {
-    const zoom = this.urlState.zoom ?? DEFAULT_ZOOM;
-    this.map = L.map('map').setView(this.urlState.center ?? DEFAULT_CENTER, zoom);
+    const zoom = this.urlState.zoom ?? WORLD_ZOOM;
+    // The zoom buttons go to the bottom, so the description panel has the top.
+    this.map = L.map('map', { zoomControl: false }).setView(
+      this.urlState.center ?? WORLD_CENTER,
+      zoom
+    );
+    L.control.zoom({ position: 'bottomleft' }).addTo(this.map);
     this.resolution = resolutionForZoom(zoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -101,7 +126,7 @@ export class MapComponent implements OnInit, OnDestroy {
     });
 
     this.map.on('moveend', () => {
-      this.writeUrlState();
+      if (this.followsUser) this.writeUrlState();
       if (this.isZooming) {
         this.isZooming = false;
         return;
@@ -117,9 +142,31 @@ export class MapComponent implements OnInit, OnDestroy {
       .loadData(
         resolution,
         (region, hexagons) => this.addRegion(region, hexagons, resolution),
-        bytes => this.receivedMegabytes.set(bytes / 1024 / 1024)
+        bytes => this.receivedMegabytes.set(bytes / 1024 / 1024),
+        source => this.useSource(source)
       )
       .finally(() => this.isLoading.set(false));
+  }
+
+  /**
+   * A source answered. When it is the fallback after a failed one, what the failed one sent is
+   * dropped, and without a view in the URL the map moves to the sample regions.
+   */
+  private useSource(source: DataSourceId): void {
+    const previous = this.source();
+    this.source.set(source);
+    if (previous) {
+      this.hexagons = [];
+      this.colors.set([]);
+      this.labels.set(new Map());
+      this.loadedRegions.set(0);
+      this.renderHexagons();
+    }
+    if (source === 'sample' && !this.urlState.center) {
+      this.followsUser = false;
+      this.map.setView(SAMPLE_CENTER, SAMPLE_ZOOM, { animate: false });
+      this.followsUser = true;
+    }
   }
 
   /** Shows a region as soon as the worker has converted it, without waiting for the rest. */
@@ -127,6 +174,8 @@ export class MapComponent implements OnInit, OnDestroy {
     this.loadedRegions.update(count => count + 1);
     if (!this.colors().includes(region.color)) {
       this.colors.update(colors => [...colors, region.color]);
+      const label = region.label;
+      if (label) this.labels.update(labels => new Map(labels).set(region.color, label));
       if (!this.initiallyHidden.has(region.color.toUpperCase()))
         this.activeColors.add(region.color);
     }
@@ -189,12 +238,20 @@ export class MapComponent implements OnInit, OnDestroy {
   /** Built from DOM nodes, not an HTML string, because the values come from the data. */
   private tooltipContent(hex: HexagonModel): HTMLElement {
     const content = document.createElement('div');
-    const rows: [string, string][] = [
-      ['Region', String(hex.regionId)],
-      ['H3', hex.h3Index],
-      ['Res', String(this.resolution)],
-      ['Color', hex.color],
-    ];
+    const rows: [string, string][] =
+      hex.count === undefined
+        ? [
+            ['Region', String(hex.regionId)],
+            ['H3', hex.h3Index],
+            ['Res', String(this.resolution)],
+            ['Color', hex.color],
+          ]
+        : [
+            ['Earthquakes', String(hex.count)],
+            ['Strongest', `M${hex.maxMagnitude?.toFixed(1)}`],
+            ['H3', hex.h3Index],
+            ['Res', String(this.resolution)],
+          ];
     rows.forEach(([label, value], index) => {
       if (index) content.append(document.createElement('br'));
       const term = document.createElement('b');
