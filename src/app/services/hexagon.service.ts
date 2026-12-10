@@ -1,5 +1,5 @@
 import { InjectionToken, OnDestroy, Service, inject } from '@angular/core';
-import { DATA_URL } from '../constants/url-data.constant';
+import { DATA_SOURCES, DataSourceId } from '../constants/data-sources.constant';
 import { HexagonModel } from '../models/hexagon.model';
 import { RegionModel } from '../models/region.model';
 import { HexagonWorkerRequest, HexagonWorkerResponse } from '../workers/hexagon-worker.messages';
@@ -23,6 +23,9 @@ export type RegionListener = (region: RegionModel, hexagons: HexagonModel[]) => 
 /** Called with the number of bytes received so far while the source streams in. */
 export type ProgressListener = (bytes: number) => void;
 
+/** Called when a source answers: the first one, or a fallback after it failed. */
+export type SourceListener = (source: DataSourceId) => void;
+
 interface Pending {
   resolve: (hexagons: HexagonModel[]) => void;
   reject: (error: Error) => void;
@@ -42,6 +45,7 @@ export class HexagonService implements OnDestroy {
   } | null = null;
   private onRegion: RegionListener = () => undefined;
   private onProgress: ProgressListener = () => undefined;
+  private onSource: SourceListener = () => undefined;
   private loadResolution = -1;
   private loadHexagons: HexagonModel[] = [];
   private nextRequestId = 1;
@@ -50,23 +54,25 @@ export class HexagonService implements OnDestroy {
 
   /**
    * Starts loading. `onRegion` gets each region with its hexagons at `resolution` as soon as
-   * it is ready, `onProgress` the bytes received so far. Resolves to every region, or to []
-   * when loading fails.
+   * it is ready, `onProgress` the bytes received so far, `onSource` which source answered.
+   * Resolves to every region, or to [] when no source could be loaded.
    */
   async loadData(
     resolution: number,
     onRegion: RegionListener,
-    onProgress: ProgressListener = () => undefined
+    onProgress: ProgressListener = () => undefined,
+    onSource: SourceListener = () => undefined
   ): Promise<RegionModel[]> {
     this.worker ??= this.connect();
     this.onRegion = onRegion;
     this.onProgress = onProgress;
+    this.onSource = onSource;
     this.loadResolution = resolution;
     this.loadHexagons = [];
     const loaded = new Promise<RegionModel[]>((resolve, reject) => {
       this.loading = { resolve, reject };
     });
-    this.worker.postMessage({ type: 'load', url: DATA_URL, resolution });
+    this.worker.postMessage({ type: 'load', sources: DATA_SOURCES, resolution });
     try {
       return await loaded;
     } catch (error) {
@@ -114,6 +120,11 @@ export class HexagonService implements OnDestroy {
       case 'region':
         this.loadHexagons.push(...message.hexagons);
         this.onRegion(message.region, message.hexagons);
+        break;
+      case 'source':
+        // A fallback starts from scratch: drop what the failed source had sent.
+        this.loadHexagons = [];
+        this.onSource(message.source);
         break;
       case 'progress':
         this.onProgress(message.bytes);

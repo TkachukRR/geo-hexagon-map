@@ -88,4 +88,14 @@ describe('ColorFilterComponent', () => {
       'Show regions of color #aa0000, 12 hexagons in view'
     );
   });
+
+  it('shows a label per color when given, e.g. a magnitude band', () => {
+    fixture.componentRef.setInput('labels', new Map([['#aa0000', 'M6+']]));
+    fixture.detectChanges();
+
+    const [first, second] = fixture.debugElement.queryAll(By.css('.color-filter__item'));
+    expect(first.nativeElement.querySelector('.color-filter__label').textContent).toBe('M6+');
+    expect(first.nativeElement.getAttribute('aria-label')).toBe('Show M6+, 0 hexagons in view');
+    expect(second.nativeElement.querySelector('.color-filter__label')).toBeNull();
+  });
 });

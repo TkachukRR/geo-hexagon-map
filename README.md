@@ -4,19 +4,21 @@
 
 ![Preview](docs/preview.png)
 
-An Angular 22 app that renders GeoJSON regions as an interactive H3 hexagon grid on a Leaflet map. Hexagon size follows the zoom level, and you can filter regions by color.
+An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Leaflet map: earthquakes of the last 30 days from the USGS feed, grouped into hexagons by location and colored by the strongest quake. Hexagon size follows the zoom level, and you can filter by magnitude. If the feed does not answer, the map falls back to sample GeoJSON regions.
 
 **Live demo:** https://geo-hexagon-map.netlify.app/
 
 ## Features
 
+- **Live earthquakes with a fallback.** Every M2.5+ earthquake of the last 30 days from the [USGS GeoJSON feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), grouped per H3 cell (count and strongest magnitude). When the feed fails or does not answer within 10 s, the sample regions are loaded instead ([ADR 0004](docs/adr/0004-live-earthquakes-with-fallback.md)).
+- **Description panel.** A panel above the map says what it shows and where the data comes from, in one to three lines; it collapses to its title row and remembers that.
 - **Data as from an API, processed off the main thread.** The raw GeoJSON is streamed in a Web Worker; each region is drawn as soon as it has arrived, before the rest of the response. See [How the data is processed](#how-the-data-is-processed).
 - **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6); each resolution is computed on first use.
 - **Two-level cache.** Hexagons per resolution in memory, H3 cells in IndexedDB keyed by a fingerprint of the response, so a repeat visit skips the computation.
-- **Hexagon coloring.** Each hexagon takes the `COLOR_HEX` of its GeoJSON feature.
+- **Hexagon coloring.** Earthquakes: by the magnitude band of the strongest quake in the cell (M<4, M4–5, M5–6, M6+). Sample regions: the `COLOR_HEX` of the GeoJSON feature.
 - **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
-- **Layer filter.** Turn regions on or off by color, with All / None controls; each color shows how many of its hexagons are in view.
-- **Hover tooltip.** One shared tooltip follows the hovered hexagon and shows its region ID, H3 index, resolution and color (no tooltip object per hexagon).
+- **Layer filter.** Turn magnitude bands (or sample regions) on or off, with All / None controls; each color shows how many of its hexagons are in view.
+- **Hover tooltip.** One shared tooltip follows the hovered hexagon and shows the number of quakes and the strongest one (or the region and color), the H3 index and the resolution; there is no tooltip object per hexagon.
 - **Shareable view.** Zoom, center and switched-off colors are kept in the address bar (`?z=8&c=21.5,39.8&hide=660000`), so a link opens the same map.
 - **Hexagon counter.** A live `visible / total` count that updates on pan, zoom and filter changes.
 - **Rendering performance.** Uses the Canvas renderer (`L.canvas`), a `LayerGroup` for batch updates, and RxJS-debounced pan events.
@@ -71,12 +73,16 @@ src/app/
 │   ├── simplify.ts              # Ramer–Douglas–Peucker polygon simplification
 │   └── hexagon-grid.ts          # polygon → H3 cells, children for the finest level, cells → hexagons
 ├── utils/hexagon-view.ts        # zoom → H3 resolution, visible-hexagon filter
-└── constants/url-data.constant.ts  # data source URL
+├── components/info-panel/       # description panel above the map, collapsible
+├── geo/earthquakes.ts           # USGS points → H3 cells with count and strongest magnitude
+└── constants/data-sources.constant.ts  # data sources in fallback order, panel texts
 ```
 
 ## Data
 
-The source is a GeoJSON `FeatureCollection` of 13 `MultiPolygon` regions in EPSG:3857: 19 MB, about 491,000 points, 2.4 MB gzipped. Each feature has a `COLOR_HEX` property, which sets the hexagon color. It is loaded straight from [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test), the way an API response would be.
+**Earthquakes (default).** The USGS feed [`2.5_month.geojson`](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson): every earthquake of magnitude 2.5 or more worldwide in the last 30 days, a GeoJSON `FeatureCollection` of points, updated every 15 minutes. The worker streams it and groups the quakes per H3 cell; cells that cross the 180° meridian are unwrapped so they are drawn in one piece.
+
+**Sample regions (fallback).** The source is a GeoJSON `FeatureCollection` of 13 `MultiPolygon` regions in EPSG:3857: 19 MB, about 491,000 points, 2.4 MB gzipped. Each feature has a `COLOR_HEX` property, which sets the hexagon color. It is loaded straight from [gis-point/angular-hexagon-test](https://github.com/gis-point/angular-hexagon-test), the way an API response would be.
 
 ## Problems and solutions
 

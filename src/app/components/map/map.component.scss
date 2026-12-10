@@ -9,36 +9,6 @@
   }
 }
 
-.hex-counter {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 1000;
-  background: var(--panel-bg);
-  padding: 4px 10px;
-  border-radius: var(--panel-radius);
-  box-shadow: var(--panel-shadow);
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.status {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  font-size: 13px;
-  color: var(--text-primary);
-
-  &:not(:empty) {
-    background: var(--panel-bg);
-    padding: 4px 12px;
-    border-radius: var(--panel-radius);
-    box-shadow: var(--panel-shadow);
-  }
-}
-
 /* Indeterminate bar: the decompressed size of the response is not known in advance. */
 .load-progress {
   position: absolute;

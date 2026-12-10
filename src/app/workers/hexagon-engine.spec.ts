@@ -1,7 +1,39 @@
 import { getResolution } from 'h3-js';
 import { MemoryCellCache } from './cell-cache';
-import { HexagonEngine } from './hexagon-engine';
+import { HexagonEngine, SOURCE_TIMEOUT_MS } from './hexagon-engine';
 import { HexagonWorkerResponse } from './hexagon-worker.messages';
+import { DataSourceConfig } from '../constants/data-sources.constant';
+
+const SAMPLE: DataSourceConfig[] = [{ id: 'sample', url: 'data.json', kind: 'regions' }];
+const QUAKES: DataSourceConfig = { id: 'earthquakes', url: 'quakes.json', kind: 'points' };
+
+/** A USGS-like feed: metadata first, then point features [lng, lat, depth]. */
+const quakeText = JSON.stringify({
+  type: 'FeatureCollection',
+  metadata: { title: 'USGS Magnitude 2.5+ Earthquakes, Past Month', count: 4 },
+  features: [
+    {
+      type: 'Feature',
+      properties: { mag: 3.1 },
+      geometry: { type: 'Point', coordinates: [41, 22.5, 10] },
+    },
+    {
+      type: 'Feature',
+      properties: { mag: 6.4 },
+      geometry: { type: 'Point', coordinates: [41.001, 22.501, 5] },
+    },
+    {
+      type: 'Feature',
+      properties: { mag: 4.2 },
+      geometry: { type: 'Point', coordinates: [-120, 36, 8] },
+    },
+    {
+      type: 'Feature',
+      properties: { mag: null },
+      geometry: { type: 'Point', coordinates: [0, 0, 0] },
+    },
+  ],
+});
 
 /** A Web Mercator square around lng 41, lat 22.5 (about 2° wide). */
 function feature(id: number, colorHex: string): object {
@@ -33,16 +65,27 @@ const sourceText = JSON.stringify({
 
 /** A fetch that streams the text in small chunks, like a slow network. */
 function streamingFetch(text: string, chunkSize = 50): typeof fetch {
-  return vi.fn(async () => {
-    const bytes = new TextEncoder().encode(text);
-    let offset = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (offset >= bytes.length) return controller.close();
-        controller.enqueue(bytes.slice(offset, (offset += chunkSize)));
-      },
-    });
-    return new Response(body);
+  return vi.fn(async () => streamOf(text, chunkSize)) as unknown as typeof fetch;
+}
+
+function streamOf(text: string, chunkSize = 50): Response {
+  const bytes = new TextEncoder().encode(text);
+  let offset = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.length) return controller.close();
+      controller.enqueue(bytes.slice(offset, (offset += chunkSize)));
+    },
+  });
+  return new Response(body);
+}
+
+/** A fetch that answers per URL; a missing URL is a network error. */
+function fetchByUrl(responses: Record<string, () => Response>): typeof fetch {
+  return vi.fn(async (url: string) => {
+    const respond = responses[url];
+    if (!respond) throw new TypeError('Failed to fetch');
+    return respond();
   }) as unknown as typeof fetch;
 }
 
@@ -58,10 +101,10 @@ describe('HexagonEngine', () => {
 
   it('posts each region with its hexagons as it arrives, then the full list', async () => {
     const engine = new HexagonEngine(streamingFetch(sourceText), cache, post);
-    await engine.load('data.json', 3);
+    await engine.load(SAMPLE, 3);
 
-    expect(messages.map(m => m.type)).toEqual(['region', 'region', 'loaded']);
-    const [first, second, loaded] = messages;
+    expect(messages.map(m => m.type)).toEqual(['source', 'region', 'region', 'loaded']);
+    const [, first, second, loaded] = messages;
     expect(first).toMatchObject({
       type: 'region',
       region: { id: 1, color: '#ff0000' },
@@ -81,7 +124,7 @@ describe('HexagonEngine', () => {
 
   it('reports the received bytes every progress step while streaming', async () => {
     const engine = new HexagonEngine(streamingFetch(sourceText), cache, post, 100);
-    await engine.load('data.json', 3);
+    await engine.load(SAMPLE, 3);
 
     const progress = messages.flatMap(m => (m.type === 'progress' ? [m.bytes] : []));
     expect(progress.length).toBe(Math.floor(sourceText.length / 100));
@@ -92,13 +135,13 @@ describe('HexagonEngine', () => {
   it('downloads the source once, however often load is called', async () => {
     const fetchFn = streamingFetch(sourceText);
     const engine = new HexagonEngine(fetchFn, cache, post);
-    await Promise.all([engine.load('data.json', 3), engine.load('data.json', 3)]);
+    await Promise.all([engine.load(SAMPLE, 3), engine.load(SAMPLE, 3)]);
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('computes other resolutions on request and caches them by the source fingerprint', async () => {
     const engine = new HexagonEngine(streamingFetch(sourceText), cache, post);
-    await engine.load('data.json', 3);
+    await engine.load(SAMPLE, 3);
 
     const hexagons = await engine.hexagons(4);
 
@@ -111,7 +154,7 @@ describe('HexagonEngine', () => {
 
   it('derives the finest resolution from the children of the one above', async () => {
     const engine = new HexagonEngine(streamingFetch(sourceText), cache, post);
-    await engine.load('data.json', 3);
+    await engine.load(SAMPLE, 3);
 
     const res5 = await engine.hexagons(5);
     const res6 = await engine.hexagons(6);
@@ -121,20 +164,20 @@ describe('HexagonEngine', () => {
 
   it('uses cells from the cache instead of computing them again', async () => {
     const first = new HexagonEngine(streamingFetch(sourceText), cache, post);
-    await first.load('data.json', 3);
+    await first.load(SAMPLE, 3);
     await first.hexagons(4);
     const [key4] = [...cache.entries.keys()].filter(key => key.endsWith(':4'));
     cache.entries.set(key4, [{ id: 9, color: '#123456', cells: ['842a107ffffffff'] }]);
 
     const second = new HexagonEngine(streamingFetch(sourceText), cache, post);
-    await second.load('data.json', 3);
+    await second.load(SAMPLE, 3);
 
     expect((await second.hexagons(4)).map(h => h.regionId)).toEqual([9]);
   });
 
   it('reuses the hexagons of a resolution within one session', async () => {
     const engine = new HexagonEngine(streamingFetch(sourceText), cache, post);
-    await engine.load('data.json', 3);
+    await engine.load(SAMPLE, 3);
     const spy = vi.spyOn(cache, 'get');
 
     await engine.hexagons(4);
@@ -149,7 +192,112 @@ describe('HexagonEngine', () => {
     ) as unknown as typeof fetch;
     const engine = new HexagonEngine(fetchFn, cache, post);
 
-    await expect(engine.load('data.json', 3)).rejects.toThrow('503');
+    await expect(engine.load(SAMPLE, 3)).rejects.toThrow('503');
+  });
+
+  it('groups the earthquakes of a point source into hexagons per magnitude band', async () => {
+    const engine = new HexagonEngine(streamingFetch(quakeText), cache, post);
+    await engine.load([QUAKES], 5);
+
+    expect(messages.map(m => m.type)).toEqual([
+      'source',
+      'region',
+      'region',
+      'region',
+      'region',
+      'loaded',
+    ]);
+    expect(messages[0]).toEqual({ type: 'source', source: 'earthquakes' });
+    const hexagons = messages.flatMap(m => (m.type === 'region' ? m.hexagons : []));
+    // Two close quakes share a cell, the event without a magnitude is skipped.
+    expect(hexagons.map(h => [h.count, h.maxMagnitude, h.regionId])).toEqual([
+      [1, 4.2, 2],
+      [2, 6.4, 4],
+    ]);
+    expect(await engine.hexagons(2)).toHaveLength(2);
+    expect(cache.entries.size).toBe(0);
+  });
+
+  it('falls back to the next source when the first one fails', async () => {
+    const engine = new HexagonEngine(
+      fetchByUrl({
+        'quakes.json': () => new Response('down', { status: 503 }),
+        'data.json': () => streamOf(sourceText),
+      }),
+      cache,
+      post
+    );
+    await engine.load([QUAKES, ...SAMPLE], 3);
+
+    expect(messages[0]).toEqual({ type: 'source', source: 'sample' });
+    expect(messages.at(-1)?.type).toBe('loaded');
+  });
+
+  it('falls back when a point source sends broken or empty data', async () => {
+    for (const broken of ['{"features":[{"oops"}]}', '{"features":[]}']) {
+      messages = [];
+      const engine = new HexagonEngine(
+        fetchByUrl({
+          'quakes.json': () => streamOf(broken),
+          'data.json': () => streamOf(sourceText),
+        }),
+        cache,
+        post
+      );
+      await engine.load([QUAKES, ...SAMPLE], 3);
+      expect(
+        messages.filter(m => m.type === 'source').map(m => m.type === 'source' && m.source)
+      ).toEqual(['earthquakes', 'sample']);
+      expect(messages.at(-1)?.type).toBe('loaded');
+    }
+  });
+
+  it('gives up on a source that does not answer in time', async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn(
+      (url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          if (url === 'data.json') resolve(streamOf(sourceText));
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    ) as unknown as typeof fetch;
+    const engine = new HexagonEngine(fetchFn, cache, post);
+    const loaded = engine.load([QUAKES, ...SAMPLE], 3);
+
+    await vi.advanceTimersByTimeAsync(SOURCE_TIMEOUT_MS);
+    vi.useRealTimers();
+    await loaded;
+
+    expect(messages[0]).toEqual({ type: 'source', source: 'sample' });
+  });
+
+  it('rejects when every source fails', async () => {
+    const engine = new HexagonEngine(fetchByUrl({}), cache, post);
+    await expect(engine.load([QUAKES, ...SAMPLE], 3)).rejects.toThrow('Failed to fetch');
+  });
+
+  it('does not fall back once regions are on the map', async () => {
+    const half = sourceText.slice(0, sourceText.indexOf('"ID":2'));
+    let sent = false;
+    const failing = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent) return controller.error(new Error('connection reset'));
+        sent = true;
+        controller.enqueue(new TextEncoder().encode(half));
+      },
+    });
+    const engine = new HexagonEngine(
+      fetchByUrl({
+        'data.json': () => new Response(failing),
+        'other.json': () => streamOf(sourceText),
+      }),
+      cache,
+      post
+    );
+
+    await expect(
+      engine.load([...SAMPLE, { id: 'sample', url: 'other.json', kind: 'regions' }], 3)
+    ).rejects.toThrow('connection reset');
   });
 
   it('refuses hexagon requests before load', async () => {
