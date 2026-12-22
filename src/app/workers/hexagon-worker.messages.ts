@@ -1,5 +1,6 @@
 import { DataSourceConfig, DataSourceId } from '../constants/data-sources.constant';
 import { HexagonModel } from '../models/hexagon.model';
+import { ListedQuakeModel } from '../models/quake.model';
 import { RegionModel } from '../models/region.model';
 
 /** Messages from the app to the hexagon worker. */
@@ -19,6 +20,8 @@ export type HexagonWorkerResponse =
   | { type: 'region'; region: RegionModel; resolution: number; hexagons: HexagonModel[] }
   /** Bytes of the response received so far (decompressed; the total is not known). */
   | { type: 'progress'; bytes: number }
+  /** Point sources only: the strongest events, for the list. */
+  | { type: 'strongest'; quakes: ListedQuakeModel[] }
   | { type: 'loaded'; regions: RegionModel[] }
   | { type: 'hexagons'; requestId: number; resolution: number; hexagons: HexagonModel[] }
   | { type: 'error'; requestId?: number; message: string };

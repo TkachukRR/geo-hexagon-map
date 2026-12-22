@@ -13,11 +13,14 @@ import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
 import { ColorFilterComponent } from '../color-filter/color-filter.component';
+import { QuakeListComponent } from '../quake-list/quake-list.component';
 import { InfoPanelComponent } from '../info-panel/info-panel.component';
 import { DataSourceId, SOURCE_DESCRIPTIONS } from '../../constants/data-sources.constant';
 import { HexagonModel } from '../../models/hexagon.model';
+import { QuakeModel } from '../../models/quake.model';
 import { RegionModel } from '../../models/region.model';
 import { countByColor, filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
+import { formatQuakeTime } from '../../utils/quake-time';
 import { formatMapUrlState, parseMapUrlState } from '../../utils/map-url-state';
 
 /** Start view: the whole world, for the earthquake feed. */
@@ -26,10 +29,15 @@ const WORLD_ZOOM = 2;
 /** View of the fallback sample regions. */
 const SAMPLE_CENTER: [number, number] = [22.5, 41.0];
 const SAMPLE_ZOOM = 6;
+/** Close enough to see where a quake from the list was. */
+const QUAKE_ZOOM = 6;
+
+/** Rows of the tooltip: label and value. */
+type Details = [label: string, value: string][];
 
 @Component({
   selector: 'app-map',
-  imports: [ColorFilterComponent, InfoPanelComponent],
+  imports: [ColorFilterComponent, InfoPanelComponent, QuakeListComponent],
   templateUrl: './map.component.html',
   styleUrl: './map.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +46,9 @@ export class MapComponent implements OnInit, OnDestroy {
   map!: L.Map;
   private hexagonLayer!: L.FeatureGroup;
   /** One tooltip for the whole layer, filled on hover, instead of one per hexagon. */
-  private readonly tooltip = L.tooltip({ sticky: true });
+  private readonly tooltip = L.tooltip({ sticky: true, className: 'hex-tooltip' });
+  /** The quake chosen in the list; its details stay open while the map moves to it. */
+  private chosenQuake: QuakeModel | null = null;
   /** The hexagon behind each drawn polygon, for the tooltip. */
   private hexagonOf = new WeakMap<L.Layer, HexagonModel>();
   private renderer!: L.Canvas;
@@ -77,6 +87,7 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly countsInView = signal<ReadonlyMap<string, number>>(new Map());
 
   private readonly hexagonService = inject(HexagonService);
+  readonly strongest = this.hexagonService.strongest;
   /** The view from the address bar, so a shared link opens the same map. */
   private readonly urlState = parseMapUrlState(location.search);
   /** Colors that start switched off, from the address bar. */
@@ -117,7 +128,10 @@ export class MapComponent implements OnInit, OnDestroy {
       L.DomEvent.stopPropagation(event);
       this.showTooltip(event as L.LeafletMouseEvent);
     });
-    this.map.on('click', () => this.map.closeTooltip(this.tooltip));
+    this.map.on('click', () => {
+      this.chosenQuake = null;
+      this.map.closeTooltip(this.tooltip);
+    });
 
     this.moveEnd$
       .pipe(debounceTime(150), takeUntil(this.destroy$))
@@ -231,40 +245,45 @@ export class MapComponent implements OnInit, OnDestroy {
       }).addTo(this.hexagonLayer);
       this.hexagonOf.set(polygon, hex);
     });
+    if (this.chosenQuake) this.openQuakeDetails(this.chosenQuake);
   }
 
   /** Moves the shared tooltip to the cursor or tap and fills it with that hexagon. */
   private showTooltip(event: L.LeafletMouseEvent): void {
     const hex = this.hexagonOf.get(event.propagatedFrom as L.Layer);
     if (!hex) return;
-    this.tooltip.setLatLng(event.latlng).setContent(this.tooltipContent(hex));
+    this.chosenQuake = null;
+    this.openTooltip(event.latlng, this.hexagonDetails(hex));
+  }
+
+  /** Moves the map to a quake from the list and opens its details. */
+  showQuake(quake: QuakeModel): void {
+    this.chosenQuake = quake;
+    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.map.flyTo([quake.lat, quake.lng], QUAKE_ZOOM, { animate, duration: 1.2 });
+    this.openQuakeDetails(quake);
+  }
+
+  private openQuakeDetails(quake: QuakeModel): void {
+    this.openTooltip([quake.lat, quake.lng], quakeDetails(quake));
+  }
+
+  private openTooltip(position: L.LatLngExpression, details: Details): void {
+    this.tooltip.setLatLng(position).setContent(detailsElement(details));
     if (!this.map.hasLayer(this.tooltip)) this.map.openTooltip(this.tooltip);
   }
 
-  /** Built from DOM nodes, not an HTML string, because the values come from the data. */
-  private tooltipContent(hex: HexagonModel): HTMLElement {
-    const content = document.createElement('div');
-    const rows: [string, string][] =
-      hex.count === undefined
-        ? [
-            ['Region', String(hex.regionId)],
-            ['H3', hex.h3Index],
-            ['Res', String(this.resolution)],
-            ['Color', hex.color],
-          ]
-        : [
-            ['Earthquakes', String(hex.count)],
-            ['Strongest', `M${hex.maxMagnitude?.toFixed(1)}`],
-            ['H3', hex.h3Index],
-            ['Res', String(this.resolution)],
-          ];
-    rows.forEach(([label, value], index) => {
-      if (index) content.append(document.createElement('br'));
-      const term = document.createElement('b');
-      term.textContent = `${label}:`;
-      content.append(term, ` ${value}`);
-    });
-    return content;
+  private hexagonDetails(hex: HexagonModel): Details {
+    const cell: Details = [
+      ['H3', hex.h3Index],
+      ['Res', String(this.resolution)],
+    ];
+    if (!hex.strongest) return [['Region', String(hex.regionId)], ...cell, ['Color', hex.color]];
+    return [
+      ['Earthquakes', String(hex.count)],
+      ...quakeDetails(hex.strongest, 'Strongest'),
+      ...cell,
+    ];
   }
 
   private async adjustHexagonResolution(): Promise<void> {
@@ -282,4 +301,24 @@ export class MapComponent implements OnInit, OnDestroy {
     this.isComputing.set(false);
     this.renderHexagons();
   }
+}
+
+function quakeDetails({ magnitude, place, time }: QuakeModel, label = 'Magnitude'): Details {
+  return [
+    [label, `M${magnitude.toFixed(1)}`],
+    ['Place', place || 'unknown'],
+    ['Time', formatQuakeTime(time)],
+  ];
+}
+
+/** Built from DOM nodes, not an HTML string, because the values come from the data. */
+function detailsElement(details: Details): HTMLElement {
+  const content = document.createElement('div');
+  details.forEach(([label, value], index) => {
+    if (index) content.append(document.createElement('br'));
+    const term = document.createElement('b');
+    term.textContent = `${label}:`;
+    content.append(term, ` ${value}`);
+  });
+  return content;
 }
