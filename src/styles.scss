@@ -38,3 +38,26 @@ body {
   max-width: min(260px, 46vw);
   white-space: normal;
 }
+
+// Soft hexagon edges; the map sets the amount for the current hexagon size.
+.leaflet-overlay-pane canvas {
+  filter: blur(var(--hexagon-blur, 1.5px));
+}
+
+.leaflet-bar .home-button {
+  display: block;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: #fff;
+  color: #000;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: #f4f4f4;
+  }
+}

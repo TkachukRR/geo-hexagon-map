@@ -38,13 +38,22 @@ describe('QuakeListComponent', () => {
   });
 
   it('starts open on a wide screen, stays open and emits the chosen quake', () => {
-    const list = render(1200);
+    const list = render(1920);
     const chosen = vi.fn();
     fixture.componentInstance.choose.subscribe(chosen);
     expect(list.open).toBe(true);
 
     list.querySelectorAll('button')[1].click();
     expect(chosen).toHaveBeenCalledExactlyOnceWith(quakes[1]);
+    expect(list.open).toBe(true);
+  });
+
+  it('starts closed on a laptop and stays open after a choice', () => {
+    const list = render(1366);
+    expect(list.open).toBe(false);
+
+    list.open = true;
+    list.querySelector('button')!.click();
     expect(list.open).toBe(true);
   });
 

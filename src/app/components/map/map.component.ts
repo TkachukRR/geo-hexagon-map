@@ -19,13 +19,21 @@ import { DataSourceId, SOURCE_DESCRIPTIONS } from '../../constants/data-sources.
 import { HexagonModel } from '../../models/hexagon.model';
 import { QuakeModel } from '../../models/quake.model';
 import { RegionModel } from '../../models/region.model';
-import { countByColor, filterVisibleHexagons, resolutionForZoom } from '../../utils/hexagon-view';
+import {
+  countByColor,
+  resolutionForZoom,
+  visibleHexagons,
+  worldShifts,
+} from '../../utils/hexagon-view';
 import { formatQuakeTime } from '../../utils/quake-time';
 import { formatMapUrlState, parseMapUrlState } from '../../utils/map-url-state';
 
 /** Start view: the whole world, for the earthquake feed. */
 const WORLD_CENTER: [number, number] = [20, 0];
 const WORLD_ZOOM = 2;
+/** A phone shows a third of the world: start at the western Pacific, where most quakes are. */
+const PHONE_CENTER: [number, number] = [15, 140];
+const PHONE_WIDTH = 600;
 /** View of the fallback sample regions. */
 const SAMPLE_CENTER: [number, number] = [22.5, 41.0];
 const SAMPLE_ZOOM = 6;
@@ -66,7 +74,7 @@ export class MapComponent implements OnInit, OnDestroy {
   });
   private activeColors = new Set<string>();
   private resolution = 3;
-  private hexagonOpacity = 0.5;
+  private hexagonOpacity = 0.6;
   private isZooming = false;
   /** False while the app itself moves the map, so that view is not written to the URL. */
   private followsUser = true;
@@ -108,10 +116,11 @@ export class MapComponent implements OnInit, OnDestroy {
     const zoom = this.urlState.zoom ?? WORLD_ZOOM;
     // The zoom buttons go to the bottom, so the description panel has the top.
     this.map = L.map('map', { zoomControl: false }).setView(
-      this.urlState.center ?? WORLD_CENTER,
+      this.urlState.center ?? worldCenter(),
       zoom
     );
     L.control.zoom({ position: 'bottomleft' }).addTo(this.map);
+    this.addHomeButton();
     this.resolution = resolutionForZoom(zoom);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -153,6 +162,29 @@ export class MapComponent implements OnInit, OnDestroy {
       }
       this.moveEnd$.next();
     });
+  }
+
+  /** A button above the zoom buttons that goes back to the start view of the current data. */
+  private addHomeButton(): void {
+    const control = new L.Control({ position: 'bottomleft' });
+    control.onAdd = () => {
+      const bar = L.DomUtil.create('div', 'leaflet-bar');
+      const button = L.DomUtil.create('button', 'home-button', bar);
+      button.type = 'button';
+      button.title = 'Back to the start view';
+      button.setAttribute('aria-label', button.title);
+      button.append('⌂');
+      L.DomEvent.disableClickPropagation(bar);
+      button.addEventListener('click', () => this.showStartView());
+      return bar;
+    };
+    control.addTo(this.map);
+  }
+
+  private showStartView(): void {
+    this.chosenQuake = null;
+    if (this.source() === 'sample') this.map.setView(SAMPLE_CENTER, SAMPLE_ZOOM);
+    else this.map.setView(worldCenter(), WORLD_ZOOM);
   }
 
   private loadData(): void {
@@ -212,7 +244,8 @@ export class MapComponent implements OnInit, OnDestroy {
 
   /** Keeps zoom, center and the switched-off colors in the address bar, without a history entry. */
   private writeUrlState(): void {
-    const { lat, lng } = this.map.getCenter();
+    // Panned past the edge of the world, the center is on one of its copies.
+    const { lat, lng } = this.map.getCenter().wrap();
     const hidden = this.colors().filter(color => !this.activeColors.has(color));
     // Colors from the URL that have not arrived yet stay hidden.
     for (const color of this.initiallyHidden) {
@@ -230,22 +263,36 @@ export class MapComponent implements OnInit, OnDestroy {
     this.hexagonOf = new WeakMap();
 
     const bounds = this.map.getBounds();
-    const allColors = new Set(this.colors());
-    const inView = filterVisibleHexagons(hexagons, allColors, vertex => bounds.contains(vertex));
-    const visible = inView.filter(hex => this.activeColors.has(hex.color));
-    this.countsInView.set(countByColor(inView));
+    const shifts = worldShifts(bounds.getWest(), bounds.getEast());
+    const inView = visibleHexagons(hexagons, shifts, vertex => bounds.contains(vertex));
+    const visible = inView.filter(({ hexagon }) => this.activeColors.has(hexagon.color));
+    this.countsInView.set(countByColor(inView.map(({ hexagon }) => hexagon)));
     this.totalCount.set(hexagons.length);
     this.visibleCount.set(visible.length);
 
-    visible.forEach(hex => {
-      const polygon = L.polygon(hex.coordinates, {
-        color: hex.color,
-        fillOpacity: this.hexagonOpacity,
-        renderer: this.renderer,
-      }).addTo(this.hexagonLayer);
-      this.hexagonOf.set(polygon, hex);
-    });
+    for (const { hexagon, outlines } of visible) {
+      for (const outline of outlines) {
+        const polygon = L.polygon(outline, {
+          color: hexagon.color,
+          weight: 2,
+          fillOpacity: this.hexagonOpacity,
+          renderer: this.renderer,
+        }).addTo(this.hexagonLayer);
+        this.hexagonOf.set(polygon, hexagon);
+      }
+    }
+    if (visible.length) this.softenEdges(visible[0].outlines[0]);
     if (this.chosenQuake) this.openQuakeDetails(this.chosenQuake);
+  }
+
+  /**
+   * Hexagons have soft edges: the canvas is blurred (styles.scss) in proportion to their size on
+   * the screen, so small ones keep their shape and large ones still look soft.
+   */
+  private softenEdges(outline: [number, number][]): void {
+    const [start, end] = outline.map(vertex => this.map.latLngToContainerPoint(vertex));
+    const blur = Math.min(5, Math.max(1.5, start.distanceTo(end) * 0.15));
+    this.map.getContainer().style.setProperty('--hexagon-blur', `${blur.toFixed(1)}px`);
   }
 
   /** Moves the shared tooltip to the cursor or tap and fills it with that hexagon. */
@@ -301,6 +348,10 @@ export class MapComponent implements OnInit, OnDestroy {
     this.isComputing.set(false);
     this.renderHexagons();
   }
+}
+
+function worldCenter(): [number, number] {
+  return innerWidth < PHONE_WIDTH ? PHONE_CENTER : WORLD_CENTER;
 }
 
 function quakeDetails({ magnitude, place, time }: QuakeModel, label = 'Magnitude'): Details {

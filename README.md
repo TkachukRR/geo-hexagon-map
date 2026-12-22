@@ -16,8 +16,10 @@ An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Le
 - **Data as from an API, processed off the main thread.** The raw GeoJSON is streamed in a Web Worker; each region is drawn as soon as it has arrived, before the rest of the response. See [How the data is processed](#how-the-data-is-processed).
 - **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6); each resolution is computed on first use.
 - **Two-level cache.** Hexagons per resolution in memory, H3 cells in IndexedDB keyed by a fingerprint of the response, so a repeat visit skips the computation.
+- **Soft hexagons.** The edges are blurred in proportion to the size of the hexagons on the screen, so neighbours melt together but small cells keep their shape.
 - **Hexagon coloring.** Earthquakes: by the magnitude band of the strongest quake in the cell (M<4, M4–5, M5–6, M6+). Sample regions: the `COLOR_HEX` of the GeoJSON feature.
-- **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
+- **Viewport culling.** Only hexagons inside the visible map bounds are drawn, on every copy of the world that is in view.
+- **Start view button.** Goes back to the whole world, on a phone to the western Pacific, where most of the quakes are (or to the sample regions).
 - **Layer filter.** Turn magnitude bands (or sample regions) on or off, with All / None controls; each color shows how many of its hexagons are in view.
 - **Details on hover or tap.** One shared tooltip follows the hovered hexagon, or opens where you tap on a touch screen, and shows the number of quakes and the strongest one with its place and time (or the region and color), the H3 index and the resolution; there is no tooltip object per hexagon.
 - **Shareable view.** Zoom, center and switched-off colors are kept in the address bar (`?z=8&c=21.5,39.8&hide=660000`), so a link opens the same map.

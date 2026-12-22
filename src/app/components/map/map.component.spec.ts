@@ -363,6 +363,53 @@ describe('MapComponent', () => {
     );
   });
 
+  it('draws the hexagons on the next copy of the world and shares a normal longitude', async () => {
+    await render();
+    const map = fixture.componentInstance.map;
+
+    map.panTo([22.5, 401], { animate: false });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    fixture.detectChanges();
+
+    expect(text('.hex-counter')).toBe('2 / 3 hexagons');
+    expect(location.search).toBe('?z=6&c=22.5000,41.0000');
+  });
+
+  it('goes back to the start view', async () => {
+    await render();
+    const map = fixture.componentInstance.map;
+    const home = fixture.nativeElement.querySelector('.home-button') as HTMLButtonElement;
+    expect(home.getAttribute('aria-label')).toBe('Back to the start view');
+
+    home.click();
+    await settle();
+    expect(map.getZoom()).toBe(2);
+    expect(map.getCenter()).toMatchObject({ lat: 20, lng: 0 });
+  });
+
+  it('starts a phone at the western Pacific', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    history.replaceState(null, '', '/');
+    recreate();
+    await render();
+
+    expect(fixture.componentInstance.map.getZoom()).toBe(2);
+    expect(fixture.componentInstance.map.getCenter()).toMatchObject({ lat: 15, lng: 140 });
+  });
+
+  it('blurs the hexagon edges in proportion to their size on the screen', async () => {
+    await render();
+    const container = fixture.componentInstance.map.getContainer();
+    const blur = () => parseFloat(container.style.getPropertyValue('--hexagon-blur'));
+    expect(blur()).toBeGreaterThanOrEqual(1.5);
+    const before = blur();
+
+    fixture.componentInstance.map.setView([22.5, 41], 10, { animate: false });
+    await settle();
+    expect(blur()).toBeGreaterThan(before);
+    expect(blur()).toBeLessThanOrEqual(5);
+  });
+
   it('moves to a quake chosen in the list and keeps its details open', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     service.strongest.set([

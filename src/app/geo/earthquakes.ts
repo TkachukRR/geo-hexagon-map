@@ -12,10 +12,10 @@ export interface QuakeFeatureModel {
 
 /** Magnitude bands, the layers of the color filter: a hexagon takes the band of its strongest quake. */
 export const MAGNITUDE_BANDS: readonly (RegionModel & { label: string; below: number })[] = [
-  { id: 1, color: '#FFD54F', label: 'M<4', below: 4 },
-  { id: 2, color: '#FF9800', label: 'M4–5', below: 5 },
-  { id: 3, color: '#E64A19', label: 'M5–6', below: 6 },
-  { id: 4, color: '#8E0000', label: 'M6+', below: Infinity },
+  { id: 1, color: '#F5C400', label: 'M<4', below: 4 },
+  { id: 2, color: '#F57C00', label: 'M4–5', below: 5 },
+  { id: 3, color: '#D3300F', label: 'M5–6', below: 6 },
+  { id: 4, color: '#7A0000', label: 'M6+', below: Infinity },
 ];
 
 export function bandFor(magnitude: number): (typeof MAGNITUDE_BANDS)[number] {
