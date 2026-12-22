@@ -7,7 +7,12 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DataSourceId, SOURCE_DESCRIPTIONS } from '../../constants/data-sources.constant';
+import {
+  DataSourceId,
+  FAILURE_DESCRIPTION,
+  LOADING_DESCRIPTION,
+  SOURCE_DESCRIPTIONS,
+} from '../../constants/data-sources.constant';
 import { HexagonModel } from '../../models/hexagon.model';
 import { QuakeModel } from '../../models/quake.model';
 import { RegionModel } from '../../models/region.model';
@@ -43,13 +48,14 @@ export class MapComponent implements OnInit, OnDestroy {
   readonly source = signal<DataSourceId | null>(null);
   /** What the panel above the map says about the data. */
   readonly description = computed(() => {
+    if (this.loadFailed() && !this.colors().length) return FAILURE_DESCRIPTION;
     const source = this.source();
-    return source
-      ? SOURCE_DESCRIPTIONS[source]
-      : { title: 'Loading map data…', text: '', link: '', linkText: '' };
+    return source ? SOURCE_DESCRIPTIONS[source] : LOADING_DESCRIPTION;
   });
 
   readonly isLoading = signal(false);
+  /** True when no source could be loaded, or the connection broke after the first regions. */
+  readonly loadFailed = signal(false);
   /** Regions received so far, shown while loading. */
   readonly loadedRegions = signal(0);
   /** Megabytes of the source received so far, while loading. */
@@ -108,16 +114,16 @@ export class MapComponent implements OnInit, OnDestroy {
     this.map.showQuake(quake);
   }
 
-  private loadData(): void {
+  private async loadData(): Promise<void> {
     this.isLoading.set(true);
     const resolution = this.resolution;
-    this.hexagonService
-      .loadData(resolution, {
-        onSource: source => this.useSource(source),
-        onProgress: bytes => this.receivedMegabytes.set(bytes / 1024 / 1024),
-        onRegion: (region, hexagons) => this.addRegion(region, hexagons, resolution),
-      })
-      .finally(() => this.isLoading.set(false));
+    const regions = await this.hexagonService.loadData(resolution, {
+      onSource: source => this.useSource(source),
+      onProgress: bytes => this.receivedMegabytes.set(bytes / 1024 / 1024),
+      onRegion: (region, hexagons) => this.addRegion(region, hexagons, resolution),
+    });
+    this.isLoading.set(false);
+    this.loadFailed.set(!regions.length);
   }
 
   /**

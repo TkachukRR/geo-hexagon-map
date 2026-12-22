@@ -24,11 +24,24 @@ export const DATA_SOURCES: readonly DataSourceConfig[] = [
   { id: 'sample', url: SAMPLE_URL, kind: 'regions' },
 ];
 
-/** What the description panel says about each source. */
-export const SOURCE_DESCRIPTIONS: Record<
-  DataSourceId,
-  { title: string; text: string; link: string; linkText: string }
-> = {
+/** What the description panel says about the data on the map. */
+export interface DataDescription {
+  title: string;
+  text: string;
+  link?: string;
+  linkText?: string;
+}
+
+/** Until a source answers. */
+export const LOADING_DESCRIPTION: DataDescription = { title: 'Loading map data…', text: '' };
+
+/** When no source could be loaded. */
+export const FAILURE_DESCRIPTION: DataDescription = {
+  title: 'Map data is not available',
+  text: 'Neither the live earthquake feed nor the sample data could be loaded. Check your connection and reload the page.',
+};
+
+export const SOURCE_DESCRIPTIONS: Record<DataSourceId, DataDescription> = {
   earthquakes: {
     title: 'Earthquakes, last 30 days',
     text: 'Every M2.5+ quake worldwide, live. A hexagon groups the quakes inside it and takes the color of the strongest; zoom in for smaller ones.',

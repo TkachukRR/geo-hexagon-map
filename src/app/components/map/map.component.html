@@ -3,8 +3,8 @@
   <app-info-panel
     [heading]="description().title"
     [text]="description().text"
-    [link]="description().link"
-    [linkText]="description().linkText"
+    [link]="description().link ?? ''"
+    [linkText]="description().linkText ?? ''"
   >
     @if (totalCount()) {
       <span class="hex-counter">{{ visibleCount() }} / {{ totalCount() }} hexagons</span>
@@ -22,6 +22,8 @@
         }
       } @else if (isComputing()) {
         Calculating hexagons…
+      } @else if (loadFailed()) {
+        {{ colors().length ? 'Loading stopped, some regions are missing' : 'Loading failed' }}
       }
     </span>
     @if (strongest().length) {
