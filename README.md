@@ -28,14 +28,14 @@ An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Le
 
 ## Tech stack
 
-| Library | Version | Purpose |
-|---|---|---|
-| [Angular](https://angular.dev) | 22.3 | Framework: standalone components, signals, zoneless change detection |
-| [TypeScript](https://www.typescriptlang.org) | 6.0 | Language |
-| [RxJS](https://rxjs.dev) | 7.8 | Debounced map events |
-| [Leaflet](https://leafletjs.com) | 1.9 | Interactive map rendering |
-| [h3-js](https://h3geo.org) | 4.5 | Hexagonal hierarchical grid |
-| [geojson2h3](https://github.com/uber/geojson2h3) | 1.3 | GeoJSON polygon to H3 index conversion (in the Web Worker) |
+| Library                                          | Version | Purpose                                                              |
+| ------------------------------------------------ | ------- | -------------------------------------------------------------------- |
+| [Angular](https://angular.dev)                   | 22.3    | Framework: standalone components, signals, zoneless change detection |
+| [TypeScript](https://www.typescriptlang.org)     | 6.0     | Language                                                             |
+| [RxJS](https://rxjs.dev)                         | 7.8     | Debounced map events                                                 |
+| [Leaflet](https://leafletjs.com)                 | 1.9     | Interactive map rendering                                            |
+| [h3-js](https://h3geo.org)                       | 4.5     | Hexagonal hierarchical grid                                          |
+| [geojson2h3](https://github.com/uber/geojson2h3) | 1.3     | GeoJSON polygon to H3 index conversion (in the Web Worker)           |
 
 ## Getting started
 
@@ -63,7 +63,9 @@ npm run format   # Prettier
 
 ```
 src/app/
-├── components/map/              # Leaflet map: resolution per zoom, viewport culling, counter, status
+├── components/map/
+│   ├── map.component.ts         # the page: loading, resolution per zoom, counter, status, shared view in the URL
+│   └── hexagon-map.ts           # everything done with Leaflet: hexagon layer, viewport culling, tooltip, buttons
 ├── components/color-filter/     # filter hexagons by color
 ├── services/hexagon.service.ts  # main-thread side of the worker: regions as they stream in, hexagons per resolution
 ├── workers/
@@ -77,6 +79,7 @@ src/app/
 │   ├── simplify.ts              # Ramer–Douglas–Peucker polygon simplification
 │   └── hexagon-grid.ts          # polygon → H3 cells, children for the finest level, cells → hexagons
 ├── utils/hexagon-view.ts        # zoom → H3 resolution, visible-hexagon filter
+├── utils/hexagon-details.ts     # rows of the tooltip
 ├── components/quake-list/       # the strongest earthquakes, collapsible
 ├── components/info-panel/       # description panel above the map, collapsible
 ├── geo/earthquakes.ts           # USGS points → H3 cells with count and strongest magnitude
@@ -91,13 +94,13 @@ src/app/
 
 ## Problems and solutions
 
-| Problem | Solution |
-|---|---|
-| The source is a 19 MB GeoJSON with about 491,000 points; parsing it and converting polygons to H3 took 1.5–6 s per zoom level on the main thread, and the map froze. | Parsing and conversion run in a Web Worker ([ADR 0001](docs/adr/0001-process-data-in-a-web-worker.md)). |
-| The user saw nothing until the whole file had downloaded and been processed. | The response is streamed; each region is converted and drawn as soon as it arrives. |
-| Polygon fill was slow because of border detail far smaller than a hexagon. | Borders are simplified (Ramer–Douglas–Peucker) to 1/8 of the hexagon edge before the fill; the finest level is derived from the children of the level above. |
-| Precomputing hexagons at build time was the fastest option, but it only works for fixed data. | Dropped in favor of processing the raw data at runtime, as for a real API ([ADR 0002](docs/adr/0002-raw-data-from-the-network.md)). |
-| Every visit repeated the same computation; `ETag` is not readable cross-origin. | H3 cells are cached in IndexedDB under a fingerprint of the response ([ADR 0003](docs/adr/0003-indexeddb-cell-cache.md)). |
+| Problem                                                                                                                                                              | Solution                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The source is a 19 MB GeoJSON with about 491,000 points; parsing it and converting polygons to H3 took 1.5–6 s per zoom level on the main thread, and the map froze. | Parsing and conversion run in a Web Worker ([ADR 0001](docs/adr/0001-process-data-in-a-web-worker.md)).                                                      |
+| The user saw nothing until the whole file had downloaded and been processed.                                                                                         | The response is streamed; each region is converted and drawn as soon as it arrives.                                                                          |
+| Polygon fill was slow because of border detail far smaller than a hexagon.                                                                                           | Borders are simplified (Ramer–Douglas–Peucker) to 1/8 of the hexagon edge before the fill; the finest level is derived from the children of the level above. |
+| Precomputing hexagons at build time was the fastest option, but it only works for fixed data.                                                                        | Dropped in favor of processing the raw data at runtime, as for a real API ([ADR 0002](docs/adr/0002-raw-data-from-the-network.md)).                          |
+| Every visit repeated the same computation; `ETag` is not readable cross-origin.                                                                                      | H3 cells are cached in IndexedDB under a fingerprint of the response ([ADR 0003](docs/adr/0003-indexeddb-cell-cache.md)).                                    |
 
 Result: Lighthouse performance 61 → 100, Total Blocking Time ~10 s → 30 ms, initial bundle 684 kB → 319 kB, and on a repeat visit resolution 5 comes from the cache in 32 ms. Details below.
 
@@ -115,13 +118,13 @@ Everything below runs in a Web Worker, so the map stays responsive.
 
 Measured on a local production build (Lighthouse mobile preset, Playwright for timings).
 
-| | Before | After |
-|---|---|---|
+|                         | Before                                     | After                                                         |
+| ----------------------- | ------------------------------------------ | ------------------------------------------------------------- |
 | Polygon → H3 conversion | 1.5–6 s per resolution, on the main thread | 20–450 ms per resolution in a Web Worker, 0 on a repeat visit |
-| Map while converting | frozen | responsive, regions appear one by one |
-| Initial JS bundle | 684 kB | 319 kB (+ 229 kB worker, loaded in parallel) |
-| Lighthouse performance | 61 | 100 |
-| Total Blocking Time | ~10 s | 30 ms |
+| Map while converting    | frozen                                     | responsive, regions appear one by one                         |
+| Initial JS bundle       | 684 kB                                     | 319 kB (+ 229 kB worker, loaded in parallel)                  |
+| Lighthouse performance  | 61                                         | 100                                                           |
+| Total Blocking Time     | ~10 s                                      | 30 ms                                                         |
 
 ## License
 
