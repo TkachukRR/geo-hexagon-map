@@ -112,6 +112,12 @@ export class MapComponent implements OnInit, OnDestroy {
     this.hexagonLayer = L.featureGroup().addTo(this.map);
     this.hexagonLayer.on('mousemove', event => this.showTooltip(event as L.LeafletMouseEvent));
     this.hexagonLayer.on('mouseout', () => this.map.closeTooltip(this.tooltip));
+    // A touch screen has no hover: a tap opens the details, a tap beside the hexagons closes them.
+    this.hexagonLayer.on('click', event => {
+      L.DomEvent.stopPropagation(event);
+      this.showTooltip(event as L.LeafletMouseEvent);
+    });
+    this.map.on('click', () => this.map.closeTooltip(this.tooltip));
 
     this.moveEnd$
       .pipe(debounceTime(150), takeUntil(this.destroy$))
@@ -227,7 +233,7 @@ export class MapComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Moves the shared tooltip to the cursor and fills it with the hovered hexagon. */
+  /** Moves the shared tooltip to the cursor or tap and fills it with that hexagon. */
   private showTooltip(event: L.LeafletMouseEvent): void {
     const hex = this.hexagonOf.get(event.propagatedFrom as L.Layer);
     if (!hex) return;
