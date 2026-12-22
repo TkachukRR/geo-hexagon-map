@@ -31,6 +31,9 @@ import { formatMapUrlState, parseMapUrlState } from '../../utils/map-url-state';
 /** Start view: the whole world, for the earthquake feed. */
 const WORLD_CENTER: [number, number] = [20, 0];
 const WORLD_ZOOM = 2;
+/** A phone shows a third of the world: start at the western Pacific, where most quakes are. */
+const PHONE_CENTER: [number, number] = [15, 140];
+const PHONE_WIDTH = 600;
 /** View of the fallback sample regions. */
 const SAMPLE_CENTER: [number, number] = [22.5, 41.0];
 const SAMPLE_ZOOM = 6;
@@ -113,7 +116,7 @@ export class MapComponent implements OnInit, OnDestroy {
     const zoom = this.urlState.zoom ?? WORLD_ZOOM;
     // The zoom buttons go to the bottom, so the description panel has the top.
     this.map = L.map('map', { zoomControl: false }).setView(
-      this.urlState.center ?? WORLD_CENTER,
+      this.urlState.center ?? worldCenter(),
       zoom
     );
     L.control.zoom({ position: 'bottomleft' }).addTo(this.map);
@@ -181,7 +184,7 @@ export class MapComponent implements OnInit, OnDestroy {
   private showStartView(): void {
     this.chosenQuake = null;
     if (this.source() === 'sample') this.map.setView(SAMPLE_CENTER, SAMPLE_ZOOM);
-    else this.map.setView(WORLD_CENTER, WORLD_ZOOM);
+    else this.map.setView(worldCenter(), WORLD_ZOOM);
   }
 
   private loadData(): void {
@@ -345,6 +348,10 @@ export class MapComponent implements OnInit, OnDestroy {
     this.isComputing.set(false);
     this.renderHexagons();
   }
+}
+
+function worldCenter(): [number, number] {
+  return innerWidth < PHONE_WIDTH ? PHONE_CENTER : WORLD_CENTER;
 }
 
 function quakeDetails({ magnitude, place, time }: QuakeModel, label = 'Magnitude'): Details {

@@ -387,6 +387,16 @@ describe('MapComponent', () => {
     expect(map.getCenter()).toMatchObject({ lat: 20, lng: 0 });
   });
 
+  it('starts a phone at the western Pacific', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    history.replaceState(null, '', '/');
+    recreate();
+    await render();
+
+    expect(fixture.componentInstance.map.getZoom()).toBe(2);
+    expect(fixture.componentInstance.map.getCenter()).toMatchObject({ lat: 15, lng: 140 });
+  });
+
   it('blurs the hexagon edges in proportion to their size on the screen', async () => {
     await render();
     const container = fixture.componentInstance.map.getContainer();
