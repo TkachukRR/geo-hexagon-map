@@ -1,0 +1,15 @@
+<details #list class="quake-list" [open]="startsOpen">
+  <summary class="quake-list__title">Strongest earthquakes</summary>
+  <ol class="quake-list__items">
+    @for (quake of quakes(); track $index) {
+      <li>
+        <button type="button" class="quake-list__item" (click)="pick(quake, list)">
+          <span class="quake-list__swatch" [style.background-color]="quake.color"></span>
+          <span class="quake-list__magnitude">M{{ quake.magnitude.toFixed(1) }}</span>
+          <span class="quake-list__place">{{ quake.place || 'Unknown place' }}</span>
+          <span class="quake-list__time">{{ formatTime(quake.time) }}</span>
+        </button>
+      </li>
+    }
+  </ol>
+</details>

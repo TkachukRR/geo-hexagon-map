@@ -2,8 +2,8 @@ import { DataSourceConfig } from '../constants/data-sources.constant';
 import {
   MAGNITUDE_BANDS,
   QuakeFeatureModel,
-  QuakePoint,
   quakeHexagons,
+  strongestQuakes,
   toQuakePoint,
 } from '../geo/earthquakes';
 import { FeatureStreamSplitter, Fnv1aHash } from '../geo/feature-stream';
@@ -16,10 +16,14 @@ import {
 } from '../geo/hexagon-grid';
 import { multiPolygonToLngLat } from '../geo/mercator';
 import { HexagonModel } from '../models/hexagon.model';
+import { QuakeModel } from '../models/quake.model';
 import { RegionCellsModel, RegionModel } from '../models/region.model';
 import { SourceFeatureModel } from '../models/source-data.model';
 import { CellCache } from './cell-cache';
 import { HexagonWorkerResponse } from './hexagon-worker.messages';
+
+/** How many of the strongest quakes are listed. */
+export const STRONGEST_LIMIT = 5;
 
 type Post = (message: HexagonWorkerResponse) => void;
 
@@ -48,7 +52,7 @@ export class HexagonEngine {
   private loaded: Promise<void> | null = null;
   private readonly cells = new Map<number, Promise<RegionCellsModel[]>>();
   /** Point sources only: the events, grouped per resolution on request. */
-  private points: QuakePoint[] | null = null;
+  private points: QuakeModel[] | null = null;
 
   constructor(
     private readonly fetchFn: typeof fetch,
@@ -109,7 +113,7 @@ export class HexagonEngine {
   private async stream(source: DataSourceConfig, resolution: number): Promise<void> {
     const body = await this.open(source.url);
     this.post({ type: 'source', source: source.id });
-    const points: QuakePoint[] = [];
+    const points: QuakeModel[] = [];
     const reader = body.getReader();
     const decoder = new TextDecoder();
     const splitter = new FeatureStreamSplitter();
@@ -148,6 +152,7 @@ export class HexagonEngine {
     if (source.kind === 'points') {
       if (!points.length) throw new Error(`No events in ${source.url}`);
       this.points = points;
+      this.post({ type: 'strongest', quakes: strongestQuakes(points, STRONGEST_LIMIT) });
       this.postBands(quakeHexagons(points, resolution), resolution);
       return;
     }

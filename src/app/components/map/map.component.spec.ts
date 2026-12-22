@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import * as L from 'leaflet';
@@ -5,6 +6,7 @@ import { MapComponent } from './map.component';
 import { HexagonService } from '../../services/hexagon.service';
 import { ProgressListener, RegionListener, SourceListener } from '../../services/hexagon.service';
 import { HexagonModel } from '../../models/hexagon.model';
+import { ListedQuakeModel } from '../../models/quake.model';
 
 /** A hexagon around the initial map center (lat 22.5, lng 41). */
 function hexAtCenter(color: string): HexagonModel {
@@ -55,6 +57,7 @@ describe('MapComponent', () => {
   const service = {
     loadData: vi.fn(),
     getHexagons: vi.fn(),
+    strongest: signal<ListedQuakeModel[]>([]),
   };
 
   const text = (selector: string) =>
@@ -95,6 +98,8 @@ describe('MapComponent', () => {
     fixture.destroy();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    service.strongest.set([]);
     history.replaceState(null, '', '/');
   });
 
@@ -321,7 +326,13 @@ describe('MapComponent', () => {
       ...hexAtCenter('#8E0000'),
       regionId: 4,
       count: 3,
-      maxMagnitude: 6.25,
+      strongest: {
+        lat: 22.5,
+        lng: 41,
+        magnitude: 6.25,
+        place: 'Near Medina',
+        time: Date.UTC(2026, 11, 10, 8, 45),
+      },
     };
     service.loadData.mockImplementation(
       async (
@@ -348,8 +359,31 @@ describe('MapComponent', () => {
     });
     polygons[0].fire('mousemove', { latlng: L.latLng(22.5, 41) }, true);
     expect(document.querySelector('.leaflet-tooltip')?.textContent).toBe(
-      'Earthquakes: 3Strongest: M6.3H3: h-#8E0000Res: 3'
+      'Earthquakes: 3Strongest: M6.3Place: Near MedinaTime: 10 Dec 2026, 08:45 UTCH3: h-#8E0000Res: 3'
     );
+  });
+
+  it('moves to a quake chosen in the list and keeps its details open', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    service.strongest.set([
+      { lat: -17, lng: 100, magnitude: 7.1, place: 'Far away', time: 0, color: '#8E0000' },
+    ]);
+    await render();
+    const map = fixture.componentInstance.map;
+
+    fixture.debugElement.query(By.css('.quake-list__item')).nativeElement.click();
+    await new Promise(resolve => setTimeout(resolve, 200));
+
+    expect(map.getZoom()).toBe(6);
+    expect(map.getCenter().lat).toBeCloseTo(-17, 0);
+    expect(map.getCenter().lng).toBeCloseTo(100, 0);
+    const tooltips = () => document.querySelectorAll('.leaflet-tooltip');
+    expect(tooltips()[0].textContent).toBe(
+      'Magnitude: M7.1Place: Far awayTime: 1 Jan 1970, 00:00 UTC'
+    );
+
+    map.fire('click', { latlng: map.getCenter() });
+    expect(tooltips().length).toBe(0);
   });
 
   it('opens on the whole world and moves to the sample regions when they are the fallback', async () => {

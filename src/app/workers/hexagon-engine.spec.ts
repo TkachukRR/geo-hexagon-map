@@ -19,7 +19,7 @@ const quakeText = JSON.stringify({
     },
     {
       type: 'Feature',
-      properties: { mag: 6.4 },
+      properties: { mag: 6.4, place: 'Near Medina', time: 1000 },
       geometry: { type: 'Point', coordinates: [41.001, 22.501, 5] },
     },
     {
@@ -201,6 +201,7 @@ describe('HexagonEngine', () => {
 
     expect(messages.map(m => m.type)).toEqual([
       'source',
+      'strongest',
       'region',
       'region',
       'region',
@@ -210,9 +211,18 @@ describe('HexagonEngine', () => {
     expect(messages[0]).toEqual({ type: 'source', source: 'earthquakes' });
     const hexagons = messages.flatMap(m => (m.type === 'region' ? m.hexagons : []));
     // Two close quakes share a cell, the event without a magnitude is skipped.
-    expect(hexagons.map(h => [h.count, h.maxMagnitude, h.regionId])).toEqual([
+    expect(hexagons.map(h => [h.count, h.strongest?.magnitude, h.regionId])).toEqual([
       [1, 4.2, 2],
       [2, 6.4, 4],
+    ]);
+    expect(
+      messages
+        .flatMap(m => (m.type === 'strongest' ? m.quakes : []))
+        .map(q => [q.magnitude, q.place])
+    ).toEqual([
+      [6.4, 'Near Medina'],
+      [4.2, ''],
+      [3.1, ''],
     ]);
     expect(await engine.hexagons(2)).toHaveLength(2);
     expect(cache.entries.size).toBe(0);

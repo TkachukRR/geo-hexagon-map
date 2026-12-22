@@ -92,6 +92,19 @@ describe('HexagonService', () => {
     expect(onSource.mock.calls).toEqual([['earthquakes'], ['sample']]);
   });
 
+  it('keeps the strongest quakes until another source takes over', async () => {
+    const loaded = service.loadData(3, vi.fn());
+    const quake = { lat: 1, lng: 2, magnitude: 7, place: 'Here', time: 0, color: '#8E0000' };
+
+    worker.reply({ type: 'strongest', quakes: [quake] });
+    expect(service.strongest()).toEqual([quake]);
+
+    worker.reply({ type: 'source', source: 'sample' });
+    expect(service.strongest()).toEqual([]);
+    worker.reply({ type: 'loaded', regions: [] });
+    await loaded;
+  });
+
   it('serves the load resolution from the streamed regions without asking the worker', async () => {
     const loaded = service.loadData(3, () => undefined);
     worker.reply({

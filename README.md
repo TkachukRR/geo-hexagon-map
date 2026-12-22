@@ -11,6 +11,7 @@ An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Le
 ## Features
 
 - **Live earthquakes with a fallback.** Every M2.5+ earthquake of the last 30 days from the [USGS GeoJSON feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), grouped per H3 cell (count and strongest magnitude). When the feed fails or does not answer within 10 s, the sample regions are loaded instead ([ADR 0004](docs/adr/0004-live-earthquakes-with-fallback.md)).
+- **Strongest earthquakes.** The five strongest quakes of the feed with magnitude, place and time (UTC); choosing one moves the map to it and opens its details.
 - **Description panel.** A panel above the map says what it shows and where the data comes from, in one to three lines; it collapses to its title row and remembers that.
 - **Data as from an API, processed off the main thread.** The raw GeoJSON is streamed in a Web Worker; each region is drawn as soon as it has arrived, before the rest of the response. See [How the data is processed](#how-the-data-is-processed).
 - **Zoom-based H3 resolution.** Hexagon size changes with the zoom level (H3 resolution 2–6); each resolution is computed on first use.
@@ -18,7 +19,7 @@ An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Le
 - **Hexagon coloring.** Earthquakes: by the magnitude band of the strongest quake in the cell (M<4, M4–5, M5–6, M6+). Sample regions: the `COLOR_HEX` of the GeoJSON feature.
 - **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
 - **Layer filter.** Turn magnitude bands (or sample regions) on or off, with All / None controls; each color shows how many of its hexagons are in view.
-- **Details on hover or tap.** One shared tooltip follows the hovered hexagon, or opens where you tap on a touch screen, and shows the number of quakes and the strongest one (or the region and color), the H3 index and the resolution; there is no tooltip object per hexagon.
+- **Details on hover or tap.** One shared tooltip follows the hovered hexagon, or opens where you tap on a touch screen, and shows the number of quakes and the strongest one with its place and time (or the region and color), the H3 index and the resolution; there is no tooltip object per hexagon.
 - **Shareable view.** Zoom, center and switched-off colors are kept in the address bar (`?z=8&c=21.5,39.8&hide=660000`), so a link opens the same map.
 - **Hexagon counter.** A live `visible / total` count that updates on pan, zoom and filter changes.
 - **Rendering performance.** Uses the Canvas renderer (`L.canvas`), a `LayerGroup` for batch updates, and RxJS-debounced pan events.
@@ -73,6 +74,7 @@ src/app/
 │   ├── simplify.ts              # Ramer–Douglas–Peucker polygon simplification
 │   └── hexagon-grid.ts          # polygon → H3 cells, children for the finest level, cells → hexagons
 ├── utils/hexagon-view.ts        # zoom → H3 resolution, visible-hexagon filter
+├── components/quake-list/       # the strongest earthquakes, collapsible
 ├── components/info-panel/       # description panel above the map, collapsible
 ├── geo/earthquakes.ts           # USGS points → H3 cells with count and strongest magnitude
 └── constants/data-sources.constant.ts  # data sources in fallback order, panel texts

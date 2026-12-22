@@ -24,6 +24,9 @@
         Calculating hexagons…
       }
     </span>
+    @if (strongest().length) {
+      <app-quake-list panelBody [quakes]="strongest()" (choose)="showQuake($event)" />
+    }
   </app-info-panel>
   @if (colors().length) {
     <app-color-filter

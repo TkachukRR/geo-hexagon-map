@@ -1,18 +1,12 @@
 import { cellToBoundary, latLngToCell } from 'h3-js';
 import { HexagonModel } from '../models/hexagon.model';
+import { ListedQuakeModel, QuakeModel } from '../models/quake.model';
 import { RegionModel } from '../models/region.model';
-
-/** One earthquake of the USGS feed. */
-export interface QuakePoint {
-  lat: number;
-  lng: number;
-  magnitude: number;
-}
 
 /** A feature of the USGS GeoJSON feed; only the fields the map uses. */
 export interface QuakeFeatureModel {
   type: 'Feature';
-  properties: { mag: number | null };
+  properties: { mag: number | null; place?: string | null; time?: number };
   geometry: { type: 'Point'; coordinates: [lng: number, lat: number, depth?: number] } | null;
 }
 
@@ -32,38 +26,47 @@ export function bandFor(magnitude: number): (typeof MAGNITUDE_BANDS)[number] {
 }
 
 /** The quake of a feed feature, or null when it has no position or magnitude. */
-export function toQuakePoint(feature: QuakeFeatureModel): QuakePoint | null {
+export function toQuakePoint(feature: QuakeFeatureModel): QuakeModel | null {
   const [lng, lat] = feature.geometry?.coordinates ?? [NaN, NaN];
   const magnitude = feature.properties?.mag ?? NaN;
   if (![lat, lng, magnitude].every(Number.isFinite)) return null;
-  return { lat, lng, magnitude };
+  const { place, time } = feature.properties;
+  return { lat, lng, magnitude, place: place ?? '', time: time ?? 0 };
+}
+
+/** The strongest quakes, the later one first when two are equal. */
+export function strongestQuakes(points: readonly QuakeModel[], limit: number): ListedQuakeModel[] {
+  return [...points]
+    .sort((a, b) => b.magnitude - a.magnitude || b.time - a.time)
+    .slice(0, limit)
+    .map(quake => ({ ...quake, color: bandFor(quake.magnitude).color }));
 }
 
 /**
  * Groups quakes into H3 cells: one hexagon per cell with the number of quakes and the strongest
- * magnitude, colored by the band of the strongest one.
+ * one, colored by the band of that one.
  */
-export function quakeHexagons(points: readonly QuakePoint[], resolution: number): HexagonModel[] {
-  const cells = new Map<string, { count: number; maxMagnitude: number }>();
-  for (const { lat, lng, magnitude } of points) {
-    const h3Index = latLngToCell(lat, lng, resolution);
+export function quakeHexagons(points: readonly QuakeModel[], resolution: number): HexagonModel[] {
+  const cells = new Map<string, { count: number; strongest: QuakeModel }>();
+  for (const quake of points) {
+    const h3Index = latLngToCell(quake.lat, quake.lng, resolution);
     const cell = cells.get(h3Index);
     if (cell) {
       cell.count++;
-      cell.maxMagnitude = Math.max(cell.maxMagnitude, magnitude);
+      if (quake.magnitude > cell.strongest.magnitude) cell.strongest = quake;
     } else {
-      cells.set(h3Index, { count: 1, maxMagnitude: magnitude });
+      cells.set(h3Index, { count: 1, strongest: quake });
     }
   }
-  return [...cells].map(([h3Index, { count, maxMagnitude }]) => {
-    const band = bandFor(maxMagnitude);
+  return [...cells].map(([h3Index, { count, strongest }]) => {
+    const band = bandFor(strongest.magnitude);
     return {
       coordinates: unwrapAntimeridian(cellToBoundary(h3Index)),
       color: band.color,
       h3Index,
       regionId: band.id,
       count,
-      maxMagnitude,
+      strongest,
     };
   });
 }

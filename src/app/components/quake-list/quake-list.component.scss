@@ -1,0 +1,62 @@
+.quake-list {
+  margin-top: 6px;
+  border-top: 1px solid #ddd;
+  font-size: 13px;
+
+  &__title {
+    padding: 6px 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: grid;
+    grid-template-columns: 12px 2.8em minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 8px;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: #f0f0f0;
+    }
+  }
+
+  &__swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+
+  &__magnitude {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__time {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Phone: the time goes under the place.
+  @media (max-width: 599px) {
+    &__time {
+      grid-column: 3;
+    }
+  }
+}

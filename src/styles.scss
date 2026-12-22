@@ -31,3 +31,10 @@ body {
     color: #005a80;
   }
 }
+
+// Place names are long: wrap them instead of running off a phone screen.
+.leaflet-tooltip.hex-tooltip {
+  width: max-content;
+  max-width: min(260px, 46vw);
+  white-space: normal;
+}

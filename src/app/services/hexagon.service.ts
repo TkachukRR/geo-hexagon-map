@@ -1,6 +1,7 @@
-import { InjectionToken, OnDestroy, Service, inject } from '@angular/core';
+import { InjectionToken, OnDestroy, Service, inject, signal } from '@angular/core';
 import { DATA_SOURCES, DataSourceId } from '../constants/data-sources.constant';
 import { HexagonModel } from '../models/hexagon.model';
+import { ListedQuakeModel } from '../models/quake.model';
 import { RegionModel } from '../models/region.model';
 import { HexagonWorkerRequest, HexagonWorkerResponse } from '../workers/hexagon-worker.messages';
 
@@ -38,6 +39,9 @@ interface Pending {
 @Service()
 export class HexagonService implements OnDestroy {
   private readonly createWorker = inject(HEXAGON_WORKER);
+  private readonly strongestQuakes = signal<readonly ListedQuakeModel[]>([]);
+  /** The strongest earthquakes of the loaded feed; empty for the sample regions. */
+  readonly strongest = this.strongestQuakes.asReadonly();
   private worker: HexagonWorkerPort | null = null;
   private loading: {
     resolve: (regions: RegionModel[]) => void;
@@ -124,7 +128,11 @@ export class HexagonService implements OnDestroy {
       case 'source':
         // A fallback starts from scratch: drop what the failed source had sent.
         this.loadHexagons = [];
+        this.strongestQuakes.set([]);
         this.onSource(message.source);
+        break;
+      case 'strongest':
+        this.strongestQuakes.set(message.quakes);
         break;
       case 'progress':
         this.onProgress(message.bytes);
