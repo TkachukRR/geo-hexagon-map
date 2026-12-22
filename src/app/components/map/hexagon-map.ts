@@ -1,4 +1,5 @@
 import * as L from 'leaflet';
+import { Subject, debounceTime } from 'rxjs';
 import { HexagonModel } from '../../models/hexagon.model';
 import { QuakeModel } from '../../models/quake.model';
 import { Details, detailsElement, hexagonDetails, quakeDetails } from '../../utils/hexagon-details';
@@ -49,7 +50,10 @@ export class HexagonMap {
   private isZooming = false;
   /** False while the app itself moves the map. */
   private movedByUser = true;
-  private panTimer?: ReturnType<typeof setTimeout>;
+  private readonly panEnd$ = new Subject<void>();
+  private readonly panEndSubscription = this.panEnd$
+    .pipe(debounceTime(PAN_DEBOUNCE_MS))
+    .subscribe(() => this.listener.onPanEnd());
 
   constructor(
     container: string | HTMLElement,
@@ -80,7 +84,7 @@ export class HexagonMap {
   }
 
   destroy(): void {
-    clearTimeout(this.panTimer);
+    this.panEndSubscription.unsubscribe();
     this.leaflet.remove();
   }
 
@@ -180,8 +184,7 @@ export class HexagonMap {
         this.isZooming = false;
         return;
       }
-      clearTimeout(this.panTimer);
-      this.panTimer = setTimeout(() => this.listener.onPanEnd(), PAN_DEBOUNCE_MS);
+      this.panEnd$.next();
     });
   }
 
