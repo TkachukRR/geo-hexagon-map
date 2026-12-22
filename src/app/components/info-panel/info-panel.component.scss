@@ -12,14 +12,19 @@
   color: var(--text-primary);
 
   &__header {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template: 'heading meta toggle' / 1fr auto auto;
     align-items: center;
     gap: 2px 10px;
+
+    // Phone: the status has its own row, so its changing length does not move the text below.
+    @media (max-width: 599px) {
+      grid-template: 'heading toggle' 'meta toggle' / 1fr auto;
+    }
   }
 
   &__heading {
-    flex: 1 1 auto;
+    grid-area: heading;
     margin: 0;
     font-size: 14px;
     font-weight: 600;
@@ -27,14 +32,18 @@
 
   &__meta {
     display: flex;
+    grid-area: meta;
     flex-wrap: wrap;
     gap: 0 8px;
+    min-height: 1.4em;
+    line-height: 1.4;
     font-size: 12px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
   &__toggle {
+    grid-area: toggle;
     min-width: 32px;
     min-height: 32px;
     padding: 0;
