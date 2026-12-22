@@ -1,7 +1,7 @@
 import { getResolution } from 'h3-js';
-import { MemoryCellCache } from './cell-cache';
 import { HexagonEngine, SOURCE_TIMEOUT_MS } from './hexagon-engine';
 import { HexagonWorkerResponse } from './hexagon-worker.messages';
+import { MemoryCellCache } from './testing/memory-cell-cache';
 import { DataSourceConfig } from '../constants/data-sources.constant';
 
 const SAMPLE: DataSourceConfig[] = [{ id: 'sample', url: 'data.json', kind: 'regions' }];

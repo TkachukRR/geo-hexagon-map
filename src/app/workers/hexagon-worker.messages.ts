@@ -25,3 +25,6 @@ export type HexagonWorkerResponse =
   | { type: 'loaded'; regions: RegionModel[] }
   | { type: 'hexagons'; requestId: number; resolution: number; hexagons: HexagonModel[] }
   | { type: 'error'; requestId?: number; message: string };
+
+/** Sends a message from the worker to the app. */
+export type PostToApp = (message: HexagonWorkerResponse) => void;

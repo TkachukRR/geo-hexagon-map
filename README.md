@@ -68,7 +68,8 @@ src/app/
 ├── services/hexagon.service.ts  # main-thread side of the worker: regions as they stream in, hexagons per resolution
 ├── workers/
 │   ├── hexagon.worker.ts        # Web Worker entry: messages in, messages out
-│   ├── hexagon-engine.ts        # streaming, conversion and caching logic (testable without a worker)
+│   ├── hexagon-engine.ts        # streaming and fallback logic (testable without a worker)
+│   ├── quake-handler.ts, region-handler.ts  # what each kind of data becomes on the map
 │   └── cell-cache.ts            # IndexedDB cache of H3 cells
 ├── geo/
 │   ├── feature-stream.ts        # splits a streamed FeatureCollection into features; FNV-1a fingerprint

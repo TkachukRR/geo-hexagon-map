@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
 import { IndexedDbCellCache } from './cell-cache';
 import { HexagonEngine } from './hexagon-engine';
-import { HexagonWorkerRequest, HexagonWorkerResponse } from './hexagon-worker.messages';
+import { HexagonWorkerRequest, PostToApp } from './hexagon-worker.messages';
 
-const post = (message: HexagonWorkerResponse) => postMessage(message);
+const post: PostToApp = message => postMessage(message);
 const engine = new HexagonEngine(fetch.bind(self), new IndexedDbCellCache(), post);
 
 addEventListener('message', async ({ data }: MessageEvent<HexagonWorkerRequest>) => {
