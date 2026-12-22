@@ -40,7 +40,7 @@ describe('HexagonService', () => {
 
   it('asks the worker to load the source and reports each region as it arrives', async () => {
     const onRegion = vi.fn();
-    const loaded = service.loadData(3, onRegion);
+    const loaded = service.loadData(3, { onRegion });
 
     expect(worker.sent).toEqual([{ type: 'load', sources: DATA_SOURCES, resolution: 3 }]);
     worker.reply({
@@ -70,7 +70,7 @@ describe('HexagonService', () => {
 
   it('passes the progress of the download to the listener', async () => {
     const onProgress = vi.fn();
-    const loaded = service.loadData(3, vi.fn(), onProgress);
+    const loaded = service.loadData(3, { onProgress });
 
     worker.reply({ type: 'progress', bytes: 1024 });
     worker.reply({ type: 'progress', bytes: 2048 });
@@ -82,7 +82,7 @@ describe('HexagonService', () => {
 
   it('reports which source answered', async () => {
     const onSource = vi.fn();
-    const loaded = service.loadData(3, vi.fn(), undefined, onSource);
+    const loaded = service.loadData(3, { onSource });
 
     worker.reply({ type: 'source', source: 'earthquakes' });
     worker.reply({ type: 'source', source: 'sample' });
@@ -93,7 +93,7 @@ describe('HexagonService', () => {
   });
 
   it('keeps the strongest quakes until another source takes over', async () => {
-    const loaded = service.loadData(3, vi.fn());
+    const loaded = service.loadData(3);
     const quake = { lat: 1, lng: 2, magnitude: 7, place: 'Here', time: 0, color: '#8E0000' };
 
     worker.reply({ type: 'strongest', quakes: [quake] });
@@ -106,7 +106,7 @@ describe('HexagonService', () => {
   });
 
   it('serves the load resolution from the streamed regions without asking the worker', async () => {
-    const loaded = service.loadData(3, () => undefined);
+    const loaded = service.loadData(3);
     worker.reply({
       type: 'region',
       region: { id: 1, color: '#ff0000' },
@@ -121,7 +121,7 @@ describe('HexagonService', () => {
   });
 
   it('requests other resolutions once and matches the answers by request id', async () => {
-    void service.loadData(3, () => undefined);
+    void service.loadData(3);
     const res4 = service.getHexagons(4);
     const res5 = service.getHexagons(5);
     const res4Again = service.getHexagons(4);
@@ -140,7 +140,7 @@ describe('HexagonService', () => {
 
   it('resolves loadData to [] and logs when loading fails', async () => {
     vi.spyOn(console, 'error').mockReturnValue(undefined);
-    const loaded = service.loadData(3, () => undefined);
+    const loaded = service.loadData(3);
     worker.reply({ type: 'error', message: 'Request failed: 503' });
 
     expect(await loaded).toEqual([]);
@@ -149,7 +149,7 @@ describe('HexagonService', () => {
 
   it('resolves a failed resolution to [] and asks again next time', async () => {
     vi.spyOn(console, 'error').mockReturnValue(undefined);
-    void service.loadData(3, () => undefined);
+    void service.loadData(3);
     const failed = service.getHexagons(4);
     worker.reply({ type: 'error', requestId: 1, message: 'boom' });
 
@@ -165,7 +165,7 @@ describe('HexagonService', () => {
   });
 
   it('terminates the worker when destroyed', () => {
-    void service.loadData(3, () => undefined);
+    void service.loadData(3);
     TestBed.resetTestingModule();
     expect(worker.terminate).toHaveBeenCalled();
   });

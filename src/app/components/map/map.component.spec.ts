@@ -3,10 +3,18 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import * as L from 'leaflet';
 import { MapComponent } from './map.component';
-import { HexagonService } from '../../services/hexagon.service';
-import { ProgressListener, RegionListener, SourceListener } from '../../services/hexagon.service';
+import { HexagonService, LoadListener } from '../../services/hexagon.service';
 import { HexagonModel } from '../../models/hexagon.model';
 import { ListedQuakeModel } from '../../models/quake.model';
+
+type Listener = Required<LoadListener>;
+
+/** What `loadData` must be given to report everything the page shows. */
+const LISTENER = {
+  onSource: expect.any(Function),
+  onProgress: expect.any(Function),
+  onRegion: expect.any(Function),
+};
 
 /** A hexagon around the initial map center (lat 22.5, lng 41). */
 function hexAtCenter(color: string): HexagonModel {
@@ -65,10 +73,10 @@ describe('MapComponent', () => {
 
   beforeEach(() => {
     // Streams two regions, like the worker does, then resolves.
-    service.loadData.mockImplementation(async (_resolution: number, onRegion: RegionListener) => {
+    service.loadData.mockImplementation(async (_resolution: number, listener: Listener) => {
       await Promise.resolve();
-      onRegion({ id: 1, color: '#ff0000' }, [hexagons[0], hexagons[2]]);
-      onRegion({ id: 2, color: '#00ff00' }, [hexagons[1]]);
+      listener.onRegion({ id: 1, color: '#ff0000' }, [hexagons[0], hexagons[2]]);
+      listener.onRegion({ id: 2, color: '#00ff00' }, [hexagons[1]]);
       return [
         { id: 1, color: '#ff0000' },
         { id: 2, color: '#00ff00' },
@@ -117,26 +125,19 @@ describe('MapComponent', () => {
     await render();
 
     expect(text('.status')).toBe('');
-    expect(service.loadData).toHaveBeenCalledWith(
-      3,
-      expect.any(Function),
-      expect.any(Function),
-      expect.any(Function)
-    );
+    expect(service.loadData).toHaveBeenCalledWith(3, LISTENER);
     expect(fixture.debugElement.queryAll(By.css('.color-filter__item')).length).toBe(2);
     // Two hexagons are in view, one is far away.
     expect(text('.hex-counter')).toBe('2 / 3 hexagons');
   });
 
   it('shows a progress bar and the received megabytes while the source streams in', async () => {
-    let report!: ProgressListener;
+    let report!: Listener['onProgress'];
     let finish!: () => void;
-    service.loadData.mockImplementation(
-      (_resolution: number, _onRegion: RegionListener, onProgress: ProgressListener) => {
-        report = onProgress;
-        return new Promise(resolve => (finish = () => resolve([])));
-      }
-    );
+    service.loadData.mockImplementation((_resolution: number, { onProgress }: Listener) => {
+      report = onProgress;
+      return new Promise(resolve => (finish = () => resolve([])));
+    });
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.css('.load-progress'))).not.toBeNull();
 
@@ -168,7 +169,7 @@ describe('MapComponent', () => {
     let finish!: (value: typeof hexagons) => void;
     service.getHexagons.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
 
-    fixture.componentInstance.map.setZoom(8, { animate: false });
+    fixture.componentInstance.map.leaflet.setZoom(8, { animate: false });
     fixture.detectChanges();
 
     expect(service.getHexagons).toHaveBeenCalledWith(4);
@@ -184,7 +185,7 @@ describe('MapComponent', () => {
   it('does not ask again when the zoom stays in the same resolution range', async () => {
     await render();
 
-    fixture.componentInstance.map.setZoom(5, { animate: false });
+    fixture.componentInstance.map.leaflet.setZoom(5, { animate: false });
     await settle();
 
     expect(service.getHexagons).not.toHaveBeenCalled();
@@ -197,8 +198,8 @@ describe('MapComponent', () => {
       .mockReturnValueOnce(new Promise(resolve => (finishSlow = resolve)))
       .mockResolvedValueOnce([hexagons[1]]);
 
-    fixture.componentInstance.map.setZoom(8, { animate: false });
-    fixture.componentInstance.map.setZoom(10, { animate: false });
+    fixture.componentInstance.map.leaflet.setZoom(8, { animate: false });
+    fixture.componentInstance.map.leaflet.setZoom(10, { animate: false });
     await settle();
     finishSlow([hexagons[0], hexagons[2]]);
     await settle();
@@ -211,7 +212,7 @@ describe('MapComponent', () => {
     await render();
     const filterBefore = fixture.debugElement.query(By.css('app-color-filter')).componentInstance;
 
-    fixture.componentInstance.map.setZoom(8, { animate: false });
+    fixture.componentInstance.map.leaflet.setZoom(8, { animate: false });
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
@@ -226,7 +227,7 @@ describe('MapComponent', () => {
     expect(text('.hex-counter')).toBe('2 / 3 hexagons');
 
     // Pan to the far-away hexagon: the two at the old centre leave the view.
-    fixture.componentInstance.map.panTo([-60, -120], { animate: false });
+    fixture.componentInstance.map.leaflet.panTo([-60, -120], { animate: false });
     await new Promise(resolve => setTimeout(resolve, 200));
     fixture.detectChanges();
 
@@ -243,15 +244,10 @@ describe('MapComponent', () => {
     Object.defineProperty(mapElement, 'clientHeight', { value: 600 });
     await render();
 
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
     expect(map.getZoom()).toBe(8);
     expect(map.getCenter()).toMatchObject({ lat: 22.6, lng: 41.1 });
-    expect(service.loadData).toHaveBeenCalledWith(
-      4,
-      expect.any(Function),
-      expect.any(Function),
-      expect.any(Function)
-    );
+    expect(service.loadData).toHaveBeenCalledWith(4, LISTENER);
     // Red is off: only the green hexagon is drawn.
     expect(text('.hex-counter')).toBe('1 / 3 hexagons');
     const items = fixture.debugElement.queryAll(By.css('.color-filter__item'));
@@ -267,14 +263,14 @@ describe('MapComponent', () => {
     fixture.debugElement.queryAll(By.css('.color-filter__item'))[1].nativeElement.click();
     expect(location.search).toBe('?z=6&c=22.5000,41.0000&hide=00FF00');
 
-    fixture.componentInstance.map.setView([23, 42], 7, { animate: false });
+    fixture.componentInstance.map.leaflet.setView([23, 42], 7, { animate: false });
     await settle();
     expect(location.search).toBe('?z=7&c=23.0000,42.0000&hide=00FF00');
   });
 
   it('uses one shared tooltip that follows the hovered hexagon', async () => {
     await render();
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
     const polygons: L.Polygon[] = [];
     map.eachLayer(layer => {
       if (layer instanceof L.Polygon) polygons.push(layer);
@@ -296,7 +292,7 @@ describe('MapComponent', () => {
 
   it('opens the details on a tap and closes them on a tap beside the hexagons', async () => {
     await render();
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
     const polygons: L.Polygon[] = [];
     map.eachLayer(layer => {
       if (layer instanceof L.Polygon) polygons.push(layer);
@@ -335,12 +331,7 @@ describe('MapComponent', () => {
       },
     };
     service.loadData.mockImplementation(
-      async (
-        _resolution: number,
-        onRegion: RegionListener,
-        _onProgress: ProgressListener,
-        onSource: SourceListener
-      ) => {
+      async (_resolution: number, { onRegion, onSource }: Listener) => {
         onSource('earthquakes');
         await Promise.resolve();
         onRegion({ id: 4, color: '#8E0000', label: 'M6+' }, [quake]);
@@ -354,7 +345,7 @@ describe('MapComponent', () => {
 
     expect(text('.color-filter__label')).toBe('M6+');
     const polygons: L.Polygon[] = [];
-    fixture.componentInstance.map.eachLayer(layer => {
+    fixture.componentInstance.map.leaflet.eachLayer(layer => {
       if (layer instanceof L.Polygon) polygons.push(layer);
     });
     polygons[0].fire('mousemove', { latlng: L.latLng(22.5, 41) }, true);
@@ -365,7 +356,7 @@ describe('MapComponent', () => {
 
   it('draws the hexagons on the next copy of the world and shares a normal longitude', async () => {
     await render();
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
 
     map.panTo([22.5, 401], { animate: false });
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -377,7 +368,7 @@ describe('MapComponent', () => {
 
   it('goes back to the start view', async () => {
     await render();
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
     const home = fixture.nativeElement.querySelector('.home-button') as HTMLButtonElement;
     expect(home.getAttribute('aria-label')).toBe('Back to the start view');
 
@@ -393,18 +384,18 @@ describe('MapComponent', () => {
     recreate();
     await render();
 
-    expect(fixture.componentInstance.map.getZoom()).toBe(2);
-    expect(fixture.componentInstance.map.getCenter()).toMatchObject({ lat: 15, lng: 140 });
+    expect(fixture.componentInstance.map.leaflet.getZoom()).toBe(2);
+    expect(fixture.componentInstance.map.leaflet.getCenter()).toMatchObject({ lat: 15, lng: 140 });
   });
 
   it('blurs the hexagon edges in proportion to their size on the screen', async () => {
     await render();
-    const container = fixture.componentInstance.map.getContainer();
+    const container = fixture.componentInstance.map.leaflet.getContainer();
     const blur = () => parseFloat(container.style.getPropertyValue('--hexagon-blur'));
     expect(blur()).toBeGreaterThanOrEqual(1.5);
     const before = blur();
 
-    fixture.componentInstance.map.setView([22.5, 41], 10, { animate: false });
+    fixture.componentInstance.map.leaflet.setView([22.5, 41], 10, { animate: false });
     await settle();
     expect(blur()).toBeGreaterThan(before);
     expect(blur()).toBeLessThanOrEqual(5);
@@ -416,7 +407,7 @@ describe('MapComponent', () => {
       { lat: -17, lng: 100, magnitude: 7.1, place: 'Far away', time: 0, color: '#8E0000' },
     ]);
     await render();
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
 
     fixture.debugElement.query(By.css('.quake-list__item')).nativeElement.click();
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -435,28 +426,16 @@ describe('MapComponent', () => {
 
   it('opens on the whole world and moves to the sample regions when they are the fallback', async () => {
     history.replaceState(null, '', '/');
-    let useSource!: SourceListener;
-    service.loadData.mockImplementation(
-      (
-        _resolution: number,
-        _onRegion: RegionListener,
-        _onProgress: ProgressListener,
-        onSource: SourceListener
-      ) => {
-        useSource = onSource;
-        return new Promise(() => undefined);
-      }
-    );
+    let useSource!: Listener['onSource'];
+    service.loadData.mockImplementation((_resolution: number, { onSource }: Listener) => {
+      useSource = onSource;
+      return new Promise(() => undefined);
+    });
     recreate();
     fixture.detectChanges();
-    const map = fixture.componentInstance.map;
+    const map = fixture.componentInstance.map.leaflet;
     expect(map.getZoom()).toBe(2);
-    expect(service.loadData).toHaveBeenCalledWith(
-      2,
-      expect.any(Function),
-      expect.any(Function),
-      expect.any(Function)
-    );
+    expect(service.loadData).toHaveBeenCalledWith(2, LISTENER);
     expect(text('h1')).toBe('Loading map data…');
 
     useSource('earthquakes');

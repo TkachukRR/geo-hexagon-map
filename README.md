@@ -63,7 +63,9 @@ npm run format   # Prettier
 
 ```
 src/app/
-├── components/map/              # Leaflet map: resolution per zoom, viewport culling, counter, status
+├── components/map/
+│   ├── map.component.ts         # the page: loading, resolution per zoom, counter, status, shared view in the URL
+│   └── hexagon-map.ts           # everything done with Leaflet: hexagon layer, viewport culling, tooltip, buttons
 ├── components/color-filter/     # filter hexagons by color
 ├── services/hexagon.service.ts  # main-thread side of the worker: regions as they stream in, hexagons per resolution
 ├── workers/
@@ -77,6 +79,7 @@ src/app/
 │   ├── simplify.ts              # Ramer–Douglas–Peucker polygon simplification
 │   └── hexagon-grid.ts          # polygon → H3 cells, children for the finest level, cells → hexagons
 ├── utils/hexagon-view.ts        # zoom → H3 resolution, visible-hexagon filter
+├── utils/hexagon-details.ts     # rows of the tooltip
 ├── components/quake-list/       # the strongest earthquakes, collapsible
 ├── components/info-panel/       # description panel above the map, collapsible
 ├── geo/earthquakes.ts           # USGS points → H3 cells with count and strongest magnitude

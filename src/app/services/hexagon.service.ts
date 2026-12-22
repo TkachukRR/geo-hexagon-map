@@ -18,17 +18,18 @@ export const HEXAGON_WORKER = new InjectionToken<() => HexagonWorkerPort>('HEXAG
     new Worker(new URL('../workers/hexagon.worker', import.meta.url), { type: 'module' }),
 });
 
-/** Called for each region as soon as the worker has converted it. */
-export type RegionListener = (region: RegionModel, hexagons: HexagonModel[]) => void;
+/** What a load reports while the source streams in. */
+export interface LoadListener {
+  /** A source answered: the first one, or a fallback after it failed. */
+  onSource?(source: DataSourceId): void;
+  /** The number of bytes received so far. */
+  onProgress?(bytes: number): void;
+  /** A region, as soon as the worker has converted it. */
+  onRegion?(region: RegionModel, hexagons: HexagonModel[]): void;
+}
 
-/** Called with the number of bytes received so far while the source streams in. */
-export type ProgressListener = (bytes: number) => void;
-
-/** Called when a source answers: the first one, or a fallback after it failed. */
-export type SourceListener = (source: DataSourceId) => void;
-
-interface Pending {
-  resolve: (hexagons: HexagonModel[]) => void;
+interface Pending<T> {
+  resolve: (value: T) => void;
   reject: (error: Error) => void;
 }
 
@@ -43,34 +44,21 @@ export class HexagonService implements OnDestroy {
   /** The strongest earthquakes of the loaded feed; empty for the sample regions. */
   readonly strongest = this.strongestQuakes.asReadonly();
   private worker: HexagonWorkerPort | null = null;
-  private loading: {
-    resolve: (regions: RegionModel[]) => void;
-    reject: (e: Error) => void;
-  } | null = null;
-  private onRegion: RegionListener = () => undefined;
-  private onProgress: ProgressListener = () => undefined;
-  private onSource: SourceListener = () => undefined;
+  private loading: Pending<RegionModel[]> | null = null;
+  private listener: LoadListener = {};
   private loadResolution = -1;
   private loadHexagons: HexagonModel[] = [];
   private nextRequestId = 1;
-  private readonly pending = new Map<number, Pending>();
+  private readonly pending = new Map<number, Pending<HexagonModel[]>>();
   private readonly hexagonCache = new Map<number, Promise<HexagonModel[]>>();
 
   /**
-   * Starts loading. `onRegion` gets each region with its hexagons at `resolution` as soon as
-   * it is ready, `onProgress` the bytes received so far, `onSource` which source answered.
+   * Starts loading; the listener gets each region with its hexagons at `resolution`.
    * Resolves to every region, or to [] when no source could be loaded.
    */
-  async loadData(
-    resolution: number,
-    onRegion: RegionListener,
-    onProgress: ProgressListener = () => undefined,
-    onSource: SourceListener = () => undefined
-  ): Promise<RegionModel[]> {
+  async loadData(resolution: number, listener: LoadListener = {}): Promise<RegionModel[]> {
     this.worker ??= this.connect();
-    this.onRegion = onRegion;
-    this.onProgress = onProgress;
-    this.onSource = onSource;
+    this.listener = listener;
     this.loadResolution = resolution;
     this.loadHexagons = [];
     const loaded = new Promise<RegionModel[]>((resolve, reject) => {
@@ -123,19 +111,19 @@ export class HexagonService implements OnDestroy {
     switch (message.type) {
       case 'region':
         this.loadHexagons.push(...message.hexagons);
-        this.onRegion(message.region, message.hexagons);
+        this.listener.onRegion?.(message.region, message.hexagons);
         break;
       case 'source':
         // A fallback starts from scratch: drop what the failed source had sent.
         this.loadHexagons = [];
         this.strongestQuakes.set([]);
-        this.onSource(message.source);
+        this.listener.onSource?.(message.source);
         break;
       case 'strongest':
         this.strongestQuakes.set(message.quakes);
         break;
       case 'progress':
-        this.onProgress(message.bytes);
+        this.listener.onProgress?.(message.bytes);
         break;
       case 'loaded':
         this.hexagonCache.set(this.loadResolution, Promise.resolve(this.loadHexagons));
