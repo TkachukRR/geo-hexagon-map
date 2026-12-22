@@ -53,7 +53,7 @@ npm run format   # Prettier
 
 - **CI** (one job, `.github/workflows/ci.yml`): gitleaks secret scan, commitlint, ESLint, Prettier, Vitest with a 90% coverage threshold, production build with a size budget.
 - **Quality audits** on pull requests (`.github/workflows/quality.yml`): Lighthouse (`npm run audit:lighthouse`) and pa11y with axe and HTML_CodeSniffer, WCAG 2.2 AA (`npm run audit:a11y`, needs the build served on port 8080).
-- **Tests**: zoom-to-resolution mapping, color filtering, H3 conversion and its per-resolution cache, reprojection, and the map component with a stubbed data service.
+- **Tests**: zoom-to-resolution mapping, color filtering, streaming with the fallback to the next source, H3 conversion and its per-resolution cache, reprojection, and the map component with a stubbed data service.
 - **Git hooks** (husky): lint-staged on commit, Conventional Commits on the commit message, no direct push to `master`.
 - **Dependabot**: monthly grouped updates for npm and GitHub Actions.
 - **Independent audits**: read-only reviews by Kilo Code and GitHub Copilot of a PR or of the whole repository, see [scripts/agents/README.md](scripts/agents/README.md).
@@ -68,7 +68,8 @@ src/app/
 ├── services/hexagon.service.ts  # main-thread side of the worker: regions as they stream in, hexagons per resolution
 ├── workers/
 │   ├── hexagon.worker.ts        # Web Worker entry: messages in, messages out
-│   ├── hexagon-engine.ts        # streaming, conversion and caching logic (testable without a worker)
+│   ├── hexagon-engine.ts        # streaming and fallback logic (testable without a worker)
+│   ├── quake-handler.ts, region-handler.ts  # what each kind of data becomes on the map
 │   └── cell-cache.ts            # IndexedDB cache of H3 cells
 ├── geo/
 │   ├── feature-stream.ts        # splits a streamed FeatureCollection into features; FNV-1a fingerprint
