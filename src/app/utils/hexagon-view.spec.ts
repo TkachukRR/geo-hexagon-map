@@ -1,5 +1,5 @@
 import { HexagonModel } from '../models/hexagon.model';
-import { filterVisibleHexagons, resolutionForZoom, countByColor } from './hexagon-view';
+import { countByColor, resolutionForZoom, visibleHexagons, worldShifts } from './hexagon-view';
 
 function hex(color: string, coordinates: [number, number][]): HexagonModel {
   return { color, coordinates, h3Index: `h-${color}`, regionId: 1 };
@@ -27,7 +27,7 @@ describe('resolutionForZoom', () => {
   });
 });
 
-describe('filterVisibleHexagons', () => {
+describe('visibleHexagons', () => {
   // A view that contains only points with latitude between 0 and 10.
   const inView = ([lat]: [number, number]) => lat >= 0 && lat <= 10;
 
@@ -48,24 +48,39 @@ describe('filterVisibleHexagons', () => {
     [21, 0],
   ]);
 
-  it('keeps hexagons of active colors with at least one vertex in view', () => {
-    const result = filterVisibleHexagons(
-      [red, blue, redPartlyOut, redOutside],
-      new Set(['#ff0000']),
-      inView
-    );
-    expect(result).toEqual([red, redPartlyOut]);
+  it('keeps hexagons with at least one vertex in view', () => {
+    const result = visibleHexagons([red, blue, redPartlyOut, redOutside], [0], inView);
+    expect(result.map(({ hexagon }) => hexagon)).toEqual([red, blue, redPartlyOut]);
+    expect(result[0].outlines).toEqual([red.coordinates]);
   });
 
-  it('returns nothing when no color is active', () => {
-    expect(filterVisibleHexagons([red, blue], new Set(), inView)).toEqual([]);
-  });
-
-  it('keeps every hexagon in view when all colors are active', () => {
-    expect(filterVisibleHexagons([red, blue], new Set(['#ff0000', '#0000ff']), inView)).toEqual([
-      red,
-      blue,
+  it('returns one entry with an outline per visible copy of the world', () => {
+    const eastOfZero = ([, lng]: [number, number]) => lng > 0;
+    expect(visibleHexagons([red], [-360, 0, 360], eastOfZero)).toEqual([
+      {
+        hexagon: red,
+        outlines: [
+          red.coordinates,
+          [
+            [5, 365],
+            [6, 366],
+          ],
+        ],
+      },
     ]);
+  });
+});
+
+describe('worldShifts', () => {
+  it.each([
+    ['one country', 20, 60, [0]],
+    ['the whole world and what reaches over its edges', -180, 180, [-360, 0, 360]],
+    ['a view past the right edge', 100, 300, [0, 360]],
+    ['a view past the left edge', -300, -100, [-360, 0]],
+    ['hexagons that reach over +180', 185, 195, [0, 360]],
+    ['the third copy', 600, 700, [720]],
+  ])('%s', (_name, west, east, shifts) => {
+    expect(worldShifts(west, east)).toEqual(shifts);
   });
 });
 
