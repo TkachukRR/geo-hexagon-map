@@ -11,6 +11,7 @@ A single-page Angular 22 demo: live USGS earthquakes (with sample GeoJSON region
 - `src/app/services/hexagon.service.ts`: main-thread side of the worker.
 - `src/app/components/map/`: the Leaflet map, resolution per zoom level, visible/total counter.
 - `src/app/components/color-filter/`: the color filter panel.
+- `src/app/components/info-panel/`, `quake-list/`: the description panel and the strongest earthquakes inside it.
 
 ## 2. Scope
 
