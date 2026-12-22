@@ -136,7 +136,7 @@ describe('MapComponent', () => {
     let finish!: () => void;
     service.loadData.mockImplementation((_resolution: number, { onProgress }: Listener) => {
       report = onProgress;
-      return new Promise(resolve => (finish = () => resolve([])));
+      return new Promise(resolve => (finish = () => resolve([{ id: 1, color: '#ff0000' }])));
     });
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.css('.load-progress'))).not.toBeNull();
@@ -449,12 +449,41 @@ describe('MapComponent', () => {
     expect(location.search).toBe('');
   });
 
-  it('keeps an empty map when loading fails', async () => {
+  it('says that the data is not available when every source fails', async () => {
     service.loadData.mockResolvedValue([]);
     await render();
 
     expect(fixture.debugElement.query(By.css('app-color-filter'))).toBeNull();
     expect(fixture.debugElement.query(By.css('.hex-counter'))).toBeNull();
-    expect(text('.status')).toBe('');
+    expect(fixture.debugElement.query(By.css('.load-progress'))).toBeNull();
+    expect(text('h1')).toBe('Map data is not available');
+    expect(text('.info-panel__text')).toContain('reload the page');
+    expect(fixture.debugElement.query(By.css('.info-panel__link'))).toBeNull();
+    expect(text('.status')).toBe('Loading failed');
+  });
+
+  it('does not describe a feed that answered but could not be read', async () => {
+    service.loadData.mockImplementation(async (_resolution: number, { onSource }: Listener) => {
+      onSource('earthquakes');
+      return [];
+    });
+    await render();
+
+    expect(text('h1')).toBe('Map data is not available');
+  });
+
+  it('keeps the regions that arrived before the connection broke and says so', async () => {
+    service.loadData.mockImplementation(
+      async (_resolution: number, { onSource, onRegion }: Listener) => {
+        onSource('sample');
+        onRegion({ id: 1, color: '#ff0000' }, [hexagons[0]]);
+        return [];
+      }
+    );
+    await render();
+
+    expect(text('h1')).toBe('Sample regions (fallback)');
+    expect(text('.hex-counter')).toBe('1 / 1 hexagons');
+    expect(text('.status')).toBe('Loading stopped, some regions are missing');
   });
 });
