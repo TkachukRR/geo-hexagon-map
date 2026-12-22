@@ -18,7 +18,7 @@ An Angular 22 app that shows live data as an interactive H3 hexagon grid on a Le
 - **Hexagon coloring.** Earthquakes: by the magnitude band of the strongest quake in the cell (M<4, M4–5, M5–6, M6+). Sample regions: the `COLOR_HEX` of the GeoJSON feature.
 - **Viewport culling.** Only hexagons inside the visible map bounds are drawn.
 - **Layer filter.** Turn magnitude bands (or sample regions) on or off, with All / None controls; each color shows how many of its hexagons are in view.
-- **Hover tooltip.** One shared tooltip follows the hovered hexagon and shows the number of quakes and the strongest one (or the region and color), the H3 index and the resolution; there is no tooltip object per hexagon.
+- **Details on hover or tap.** One shared tooltip follows the hovered hexagon, or opens where you tap on a touch screen, and shows the number of quakes and the strongest one (or the region and color), the H3 index and the resolution; there is no tooltip object per hexagon.
 - **Shareable view.** Zoom, center and switched-off colors are kept in the address bar (`?z=8&c=21.5,39.8&hide=660000`), so a link opens the same map.
 - **Hexagon counter.** A live `visible / total` count that updates on pan, zoom and filter changes.
 - **Rendering performance.** Uses the Canvas renderer (`L.canvas`), a `LayerGroup` for batch updates, and RxJS-debounced pan events.

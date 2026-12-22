@@ -289,6 +289,24 @@ describe('MapComponent', () => {
     expect(tooltips().length).toBe(0);
   });
 
+  it('opens the details on a tap and closes them on a tap beside the hexagons', async () => {
+    await render();
+    const map = fixture.componentInstance.map;
+    const polygons: L.Polygon[] = [];
+    map.eachLayer(layer => {
+      if (layer instanceof L.Polygon) polygons.push(layer);
+    });
+    const tooltips = () => document.querySelectorAll('.leaflet-tooltip');
+    const tap = { latlng: L.latLng(22.5, 41), originalEvent: new MouseEvent('click') };
+
+    polygons[0].fire('click', tap, true);
+    expect(tooltips().length).toBe(1);
+    expect(tooltips()[0].textContent).toContain('H3: h-#ff0000');
+
+    map.fire('click', tap);
+    expect(tooltips().length).toBe(0);
+  });
+
   /** Recreates the component, e.g. after changing the URL. */
   function recreate(): void {
     fixture.destroy();
